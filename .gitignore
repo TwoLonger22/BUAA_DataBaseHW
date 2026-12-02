@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+/media/
+/.mysql-local/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.DS_Store
+*.log
+*.dump.sql
+/scripts/cache/
+.pytest_cache/

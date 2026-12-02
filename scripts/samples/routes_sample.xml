@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<routes version="1">
+  <route name="重庆江岸电影路线" region_code="CITY-500000">
+    <stop order="1" region_code="500103" name="皇冠大扶梯" stay_minutes="35"/>
+    <stop order="2" region_code="500103" name="中山四路" stay_minutes="35"/>
+    <stop order="3" region_code="500103" name="李子坝" stay_minutes="35"/>
+    <stop order="4" region_code="500103" name="罗汉寺" stay_minutes="35"/>
+  </route>
+  <route name="大理古镇巡礼" region_code="532900">
+    <stop order="1" region_code="532901" name="大理古城" stay_minutes="35"/>
+    <stop order="2" region_code="532901" name="喜洲" stay_minutes="35"/>
+    <stop order="3" region_code="532901" name="凤阳邑" stay_minutes="35"/>
+  </route>
+  <route name="扬州红楼外景" region_code="321000">
+    <stop order="1" region_code="321002" name="何园" stay_minutes="35"/>
+    <stop order="2" region_code="321003" name="瘦西湖" stay_minutes="35"/>
+    <stop order="3" region_code="321003" name="大明寺" stay_minutes="35"/>
+  </route>
+  <route name="北京古装片外景" region_code="CITY-110000">
+    <stop order="1" region_code="110102" name="北京大观园" stay_minutes="35"/>
+    <stop order="2" region_code="110101" name="太和殿" stay_minutes="35"/>
+    <stop order="3" region_code="110108" name="颐和园" stay_minutes="35"/>
+  </route>
+  <route name="厦门海滨影像" region_code="350200">
+    <stop order="1" region_code="350203" name="镇邦路" stay_minutes="35"/>
+    <stop order="2" region_code="350203" name="华新路" stay_minutes="35"/>
+    <stop order="3" region_code="350206" name="五缘大桥" stay_minutes="35"/>
+  </route>
+</routes>
