@@ -1,10 +1,41 @@
 # 影视取景地档案库与旅拍派单平台
 
-数据库课程设计第一阶段。作品与取景关系来自公开资料，国内取景地通过 Excel 导入，游客、摄影师、订单和访问日志使用模拟历史数据。数据库保存本地媒体的相对 URL，例如 `/media/frames/...`。
+MySQL 与 FastAPI 提供影视取景地检索、巡礼路线、旅拍派单、统计报表和操作审计。作品与取景关系来自公开资料，国内取景地通过 Excel 导入，游客、摄影师、订单和访问日志使用模拟历史数据。数据库保存本地媒体的相对 URL，例如 `/media/frames/...`。
 
 本次本地实测数据量、媒体覆盖、业务样本分布和索引执行计划见 [第一阶段验收](docs/第一阶段验收.md)。
 
-## 启动
+## 启动后端
+
+在仓库根目录操作。已有第一阶段数据库和本地媒体的成员可直接安装后端依赖、部署数据库对象。
+
+```bash
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python -m backend.setup_db
+```
+
+部署使用本机 `.mysql-local/root.cnf` 中的 MySQL 管理连接。其他机器可设置 `DB_ADMIN_CONFIG` 指向 MySQL 的 `[client]` 配置文件，或在 `.env` 中设置 `DB_ADMIN_USER`、`DB_ADMIN_PASSWORD`。该账号需能创建视图、例程、触发器、角色与服务用户，并授予相应权限。服务用户默认从 `localhost` 登录，远程连接可通过 `DB_SERVICE_HOST` 指定应用主机。安装程序保留业务数据，为六个连接池配置账号，并在已被 Git 忽略的 `.env.backend` 保存各池密码与 JWT 密钥。
+
+以后启动服务只需一条命令。
+
+```bash
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+打开 [Swagger UI](http://127.0.0.1:8000/docs)，也可读取 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)。登录接口返回的 `data.access_token` 可直接填入 Swagger 的 Authorize。前端使用 `/api/v1`，本地媒体从 `/media` 访问。接口分组、权限和试用账号见[协作规范](docs/api_conventions.md)。
+
+PDF 和 Word 报告使用本机中文字体。macOS 可用苹方、华文黑体或宋体，Windows 可用微软雅黑或黑体，Linux 可安装 Noto CJK 或文泉驿。统计概览响应头 `X-Revenue-Basis` 说明收入按已派单与已完成订单的预算汇总。
+
+### 验收与压测
+
+```bash
+python -m pytest -q backend/tests
+python db/benchmark_indexes.py
+```
+
+集成测试在同一 MySQL 实例创建独立库，复制 14 张基表，使用专属服务账号运行真实 HTTP 请求和数据库事务。结束后删除测试库和账号，并比对原库各表行数。测试使用与部署相同的管理连接。索引压测在只读事务中比较执行计划，结果写入[索引性能报告](docs/index_benchmark.md)。数据库对象的输入、输出和业务口径见[数据库契约](docs/db_routines_contract.md)。
+
+## 初始化第一阶段数据
 
 需要 Python 3.10+、MySQL 8.0.16+（含 ngram 解析器）和一个能在课程数据库内建表、建索引及写入数据的账号。MySQL 8.0.16 起执行本项目的 CHECK 约束。连接已有服务器时，管理员可预先创建专用数据库与账号：
 
@@ -60,9 +91,10 @@ tar -xzf ../seichi-media.tar.gz
 如需在另一台答辩机复现本次数据，可使用 MySQL 客户端导出、恢复同一份库。连接参数与各自机器的 .env 保持一致，命令会提示输入密码。先由管理员在目标机创建上述空库。
 
 ```bash
-mysqldump -h 127.0.0.1 -P 3306 -u seichi -p --no-tablespaces --single-transaction seichi_db > seichi.dump.sql
+mysqldump -h 127.0.0.1 -P 3306 -u seichi -p --no-tablespaces --single-transaction --skip-triggers --ignore-table=seichi_db.v_public_photographers --ignore-table=seichi_db.v_photographer_my_tasks --ignore-table=seichi_db.v_security_audit_summary seichi_db > seichi.dump.sql
 mysql -h 127.0.0.1 -P 3306 -u seichi -p seichi_db < seichi.dump.sql
 python scripts/run_phase1.py --verify-only
+python -m backend.setup_db
 ```
 
 本次验收在 macOS 的独立 MySQL 8.4.5 实例运行，端口为 33316。当前工作副本的私有配置、服务程序和数据目录位于已忽略的 `.mysql-local/`；常规队友安装沿用上面的通用命令。本机重启后可从仓库根目录启动同一实例：

@@ -10,10 +10,21 @@ from public_media import public_json, save_image
 from scene_coordinates import haversine, point_from_source
 
 
+def japanese_regions(cur):
+    cur.execute("""WITH RECURSIVE tree AS (
+        SELECT region_id, level, center_lng, center_lat, region_code AS pref_code
+        FROM regions WHERE parent_id=(SELECT region_id FROM regions WHERE region_code='JP')
+        UNION ALL
+        SELECT r.region_id,r.level,r.center_lng,r.center_lat,t.pref_code
+        FROM regions r JOIN tree t ON r.parent_id=t.region_id
+    ) SELECT region_id,center_lng,center_lat,level,pref_code FROM tree WHERE center_lng IS NOT NULL""")
+    return [(i, float(x), float(y), level, pref) for i, x, y, level, pref in cur.fetchall()]
+
+
 def nearest_region(lon, lat, regions, pref=None):
     """用已有日本行政中心估算属地，市区中心过远时仅归至都道府县。"""
     if pref:
-        regions = [r for r in regions if r[4].startswith(pref)]
+        regions = [r for r in regions if r[4] == pref]
     cities = [r for r in regions if r[3] >= 3]
     prefectures = [r for r in regions if r[3] == 2]
     def dist(row):
@@ -34,16 +45,23 @@ def infobox_value(info, key):
     return None
 
 
-def sync_subject(seed, *, refresh=False):
+class SourceError(ValueError):
+    """在线采集缺少本次作品或地标响应。"""
+
+
+def sync_subject(seed, *, refresh=False, require_live=False):
     """从两站更新一部作品，用随库来源地图的地标坐标补全接口缺失值。"""
     sid = seed["id"]
     cache_file = CACHE / "subjects" / f"{sid}.json"
-    if cache_file.exists() and not refresh:
+    if cache_file.exists() and not (refresh or require_live):
         return json.loads(cache_file.read_text(encoding="utf8"))
     work = dict(seed)
     subject = public_json(f"https://api.bgm.tv/v0/subjects/{sid}")
     lite = public_json(f"https://api.anitabi.cn/bangumi/{sid}/lite")
     detail = public_json(f"https://api.anitabi.cn/bangumi/{sid}/points/detail")
+    if require_live and not (isinstance(subject, dict) and subject.get("id") == sid
+                             and isinstance(lite, dict) and isinstance(detail, list)):
+        raise SourceError("Bangumi 或 Anitabi 未返回作品与地标数据")
     if isinstance(subject, dict) and subject.get("id") == sid:
         updated = {"cn": subject.get("name_cn"), "title": subject.get("name"),
                    "date": subject.get("date"), "studio": infobox_value(subject, "动画制作"),
@@ -76,8 +94,15 @@ def sync_subject(seed, *, refresh=False):
                                   ep=p.get("ep"), s=p.get("s"), image=p.get("image"),
                                   source=source, origin=p.get("origin"),
                                   coord_source=old.get("coord_source") or source, pref=old.get("pref"))
+    if require_live:
+        if not (work.get("title") or work.get("cn")):
+            raise SourceError("采集源缺少作品标题")
+        work["cn"] = work.get("cn") or work["title"]
+        work["title"] = work.get("title") or work["cn"]
+        live_ids = {point["id"] for point in detail}
+        known = {key: scene for key, scene in known.items() if key in live_ids}
     work["scenes"] = list(known.values())
-    if subject or lite or detail:
+    if not require_live and (subject or lite or detail):
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(json.dumps(work, ensure_ascii=False), encoding="utf8")
     return work
@@ -107,14 +132,15 @@ def local_url(folder, name):
     return f"/media/{folder}/{name}" if path.is_file() else None
 
 
-def import_subject(cur, work, regions):
+def import_subject(cur, work, regions, *, spot_status="APPROVED", submitter_id=None):
     sid = work["id"]
     studio_id = None
     if work.get("studio"):
         studio = re.split(r"[、，,；;]", work["studio"], maxsplit=1)[0].strip()[:200]
         if studio:
             cur.execute("INSERT INTO studios(studio_name) VALUES (%s) ON DUPLICATE KEY UPDATE studio_id=LAST_INSERT_ID(studio_id)", (studio,))
-            studio_id = cur.lastrowid
+            cur.execute("SELECT studio_id FROM studios WHERE studio_name=%s", (studio,))
+            studio_id = cur.fetchone()[0]
     cur.execute("""INSERT INTO works(external_bgm_id,title,original_title,work_type,studio_id,director,release_date,cover_url,synopsis)
         VALUES (%s,%s,%s,'ANIME',%s,%s,%s,%s,%s)
         ON DUPLICATE KEY UPDATE work_id=LAST_INSERT_ID(work_id),title=VALUES(title),original_title=VALUES(original_title),
@@ -122,7 +148,9 @@ def import_subject(cur, work, regions):
         release_date=VALUES(release_date),cover_url=COALESCE(VALUES(cover_url),cover_url),synopsis=VALUES(synopsis)""",
         (sid,work["cn"],work["title"],studio_id,(work.get("director") or "")[:255] or None,
          work.get("date") or None,local_url("covers",f"bgm-{sid}.jpg"),work.get("summary")))
-    wid = cur.lastrowid
+    cur.execute("SELECT work_id FROM works WHERE external_bgm_id=%s", (sid,))
+    wid = cur.fetchone()[0]
+    new_spots = new_scenes = 0
     for scene in work["scenes"]:
         lon, lat = scene["lon"], scene["lat"]
         region = nearest_region(lon, lat, regions, scene.get("pref"))
@@ -134,10 +162,12 @@ def import_subject(cur, work, regions):
             WHERE ws.source_key=%s AND s.spot_name=%s AND s.lng=%s AND s.lat=%s
               AND s.region_id<>%s AND dest.spot_id IS NULL""",
             (region, region, source_key, scene["name"], lon, lat, region))
-        cur.execute("""INSERT INTO spots(spot_name,region_id,lng,lat,audit_status)
-            VALUES (%s,%s,%s,%s,'APPROVED') ON DUPLICATE KEY UPDATE spot_id=LAST_INSERT_ID(spot_id)""",
-            (scene["name"],region,lon,lat))
-        spot_id = cur.lastrowid
+        cur.execute("""INSERT INTO spots(spot_name,region_id,lng,lat,audit_status,submitter_id)
+            VALUES (%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE spot_id=LAST_INSERT_ID(spot_id)""",
+            (scene["name"],region,lon,lat,spot_status,submitter_id))
+        new_spots += int(cur.rowcount == 1)
+        cur.execute("SELECT spot_id FROM spots WHERE region_id=%s AND spot_name=%s", (region, scene["name"]))
+        spot_id = cur.fetchone()[0]
         image = local_url("frames",f"{sid}-{scene['id']}.jpg")
         ep = scene.get("ep")
         notes = f"对照原作画面寻找「{scene['name']}」的拍摄视角。资料：{scene.get('origin') or 'Anitabi 动画巡礼'}。"
@@ -147,6 +177,8 @@ def import_subject(cur, work, regions):
             camera_guide=VALUES(camera_guide),source_url=VALUES(source_url)""",
             (wid,spot_id,str(ep) if ep is not None else None,scene.get("s"),image,notes,
              source_key,scene.get("source") or scene.get("coord_source")))
+        new_scenes += int(cur.rowcount == 1)
+    return wid, new_spots, new_scenes
 
 
 def main():
@@ -179,8 +211,7 @@ def main():
     if args.download_images:
         download_media(works)
     with connect() as db, db.cursor() as cur:
-        cur.execute("SELECT region_id,center_lng,center_lat,level,region_code FROM regions WHERE region_code LIKE 'JP-%' AND center_lng IS NOT NULL")
-        regions = [(i,float(x),float(y),lv,code) for i,x,y,lv,code in cur.fetchall()]
+        regions = japanese_regions(cur)
         if works and not any(r[3] == 2 for r in regions):
             raise RuntimeError("请先运行脚本 01 导入日本行政区划")
         for work in works:

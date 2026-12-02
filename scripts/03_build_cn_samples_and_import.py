@@ -11,10 +11,9 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from common import DATA, ROOT, connect
+from cn_templates import HEADERS, write_cn_scene
 
 SAMPLES = ROOT / "scripts" / "samples"
-HEADERS = ("作品名", "类型", "首播或公映日", "导演", "地标名", "区县代码", "经度", "纬度",
-           "定位说明", "拍摄建议", "取景出处", "坐标出处")
 ROUTES = (
     ("重庆江岸电影路线", "CITY-500000", ["皇冠大扶梯", "中山四路", "李子坝", "罗汉寺"]),
     ("大理古镇巡礼", "532900", ["大理古城", "喜洲", "凤阳邑"]),
@@ -110,19 +109,8 @@ def import_excel(path):
                         cur.execute("""INSERT INTO works(title,work_type,release_date,original_title,director)
                                        VALUES (%s,%s,%s,%s,%s)""", (*key, title, director))
                         works[key] = cur.lastrowid
-                cur.execute("""INSERT INTO spots(spot_name,region_id,address,lng,lat,audit_status,submitter_id)
-                               VALUES(%s,%s,%s,%s,%s,'APPROVED',%s)
-                               ON DUPLICATE KEY UPDATE spot_id=LAST_INSERT_ID(spot_id),
-                                 address=VALUES(address),lng=VALUES(lng),lat=VALUES(lat)""",
-                            (place, regions[code], addr, lng, lat, admin))
-                spot = cur.lastrowid
-                spots.add(spot)
-                source_key = f"cn:{title}:{day.year}:{code}:{place}"
-                cur.execute("""INSERT INTO work_spots(work_id,spot_id,camera_guide,source_key,source_url)
-                               VALUES(%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE
-                               work_id=VALUES(work_id),spot_id=VALUES(spot_id),
-                               camera_guide=VALUES(camera_guide),source_url=VALUES(source_url)""",
-                            (works[key], spot, guide, source_key, ref))
+                spots.add(write_cn_scene(cur, works[key], admin, regions[code],
+                                         (title, kind, day, director, place, code, lng, lat, addr, guide, ref, geo_ref)))
             db.commit()
         print(f"国内 Excel 已导入：{len(works)} 部作品，{len(spots)} 处地标")
     finally:
