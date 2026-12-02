@@ -1,0 +1,6022 @@
+openapi: 3.0.3
+info:
+  title: 影视取景地档案库与旅拍派单平台
+  version: 1.0.0
+  description: 第二阶段协作契约。时间戳采用 RFC3339（输出 +08:00）。金额单位为元，里程单位为公里。x-roles 列出操作的应用角色，anon 表示未登录。成功响应中的 example 可用于前端 Mock。
+servers:
+  - url: /
+    description: 同源 FastAPI 服务；paths 已包含 /api/v1
+tags:
+  - name: Auth
+    description: 登录、注册与演示账号
+  - name: Explore
+    description: 地图、媒体、搜索与推荐
+  - name: Routes & Compare
+    description: 巡礼路线、比较与 Excel/XML 交换
+  - name: Checkins & Submissions
+    description: 取景地投稿、实拍打卡与互动
+  - name: Orders & Dispatch
+    description: 预订、派单、履约与验收
+  - name: Admin CRUD, Audit Queue & Live Crawl
+    description: 后台档案、审核、在线采集与行政区划
+  - name: Analytics & Reports
+    description: 预算营收、统计钻取与 PDF/Word 报告
+  - name: Security Audit
+    description: 权限与审计日志
+security:
+  - BearerAuth: []
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      operationId: register_account
+      summary: 注册游客或申请摄影师入驻
+      description: 游客直接启用。摄影师账号和资质在同一事务写入 PENDING，管理员审核后同步更新两处状态。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/TouristRegistration'
+                - $ref: '#/components/schemas/PhotographerRegistration'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/SessionAccount'
+              example:
+                code: 0
+                message: ok
+                data:
+                  user_id: 1323
+                  username: tokyo_camera
+                  nickname: 东京镜头
+                  role_name: photographer
+                  audit_status: PENDING
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: 40900 用户名重复
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: 用户名密码登录
+      description: 仅 APPROVED 账号可登录。返回 JWT 并提供当前账号资料。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginCredentials'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [access_token, token_type, user]
+                    properties:
+                      access_token:
+                        type: string
+                      token_type:
+                        type: string
+                        enum: [bearer]
+                      user:
+                        $ref: '#/components/schemas/SessionAccount'
+              example:
+                code: 0
+                message: ok
+                data:
+                  access_token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIn0.bW9jay1zaWduYXR1cmU
+                  token_type: bearer
+                  user:
+                    user_id: 1
+                    username: demo_tourist
+                    nickname: 演示游客
+                    role_name: tourist
+                    audit_status: APPROVED
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: 40100 用户名或密码有误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 40300 账号待审核或未通过
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: get_current_account
+      summary: 当前登录账号
+      description: 按 JWT 的用户编号读取当前资料和角色。
+      x-roles: [tourist, photographer, admin, auditor]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/SessionAccount'
+              example:
+                code: 0
+                message: ok
+                data:
+                  user_id: 1
+                  username: demo_tourist
+                  nickname: 演示游客
+                  role_name: tourist
+                  audit_status: APPROVED
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/auth/demo-accounts:
+    get:
+      tags: [Auth]
+      operationId: list_demo_accounts
+      summary: 四个演示账号
+      description: 种子账号供演示页选择角色，初始演示密码见协作规范。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DemoAccount'
+                    minItems: 4
+                    maxItems: 4
+              example:
+                code: 0
+                message: ok
+                data:
+                  - username: demo_tourist
+                    role_name: tourist
+                    nickname: 演示游客
+                  - username: demo_photographer
+                    role_name: photographer
+                    nickname: 演示摄影师
+                  - username: demo_admin
+                    role_name: admin
+                    nickname: 演示管理员
+                  - username: demo_auditor
+                    role_name: auditor
+                    nickname: 演示审计员
+  /api/v1/explore/home:
+    get:
+      tags: [Explore]
+      operationId: get_explore_home
+      summary: 探索首页
+      description: 热门作品按 heat_score 降序。精选场景须 is_featured=1 且地标已过审；缺分镜或实景时前端显示单图。计数分别为作品、过审地标、过审路线与过审打卡数。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/ExploreHome'
+              example:
+                code: 0
+                message: ok
+                data:
+                  hot_works:
+                    - work_id: 1
+                      title: 你的名字。
+                      original_title: 君の名は。
+                      work_type: ANIME
+                      studio_id: 1
+                      release_date: '2016-08-26'
+                      cover_url: /media/covers/bgm-160209.jpg
+                      heat_score: 126
+                  featured_scenes:
+                    - ws_id: 1
+                      work_id: 1
+                      title: 你的名字。
+                      spot_id: 1
+                      spot_name: 須賀神社男坂
+                      episode_no: null
+                      timestamp_sec: 4447
+                      anime_frame_url: /media/frames/160209-3ik9kj0a.jpg
+                      camera_guide: 在公共阶梯上对照画面。
+                      is_featured: 1
+                      source_url: https://www.google.com/maps/d/viewer?mid=1x6VZkTtu6d0FLZV_i_MFBYhwqYY
+                      cover_img_url: /media/real_photos/commons-197803564.jpg
+                  counts:
+                    work_count: 99
+                    spot_count: 1537
+                    route_count: 40
+                    checkin_count: 10400
+  /api/v1/explore/map-points:
+    get:
+      tags: [Explore]
+      operationId: get_map_points
+      summary: 当前视野中的取景地
+      description: 按地标去重，只输出坐标非空的过审地标。west/south/east/north 须同时提供或同时省略，west≤east、south≤north；边界与其他条件取交集。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: region_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 包含本区域及沿 regions.parent_id 递归得到的全部下级。
+        - name: work_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 作品编号。
+        - name: west
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+          description: 视野边界，单位为度。
+        - name: south
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+          description: 视野边界，单位为度。
+        - name: east
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+          description: 视野边界，单位为度。
+        - name: north
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+          description: 视野边界，单位为度。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MapPoint'
+              example:
+                code: 0
+                message: ok
+                data:
+                  - spot_id: 1
+                    spot_name: 須賀神社男坂
+                    region_id: 4
+                    address: null
+                    lng: 139.7233795
+                    lat: 35.685108
+                    cover_img_url: /media/real_photos/commons-197803564.jpg
+                    checkin_count: 13
+                    work_ids: [1]
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/works:
+    get:
+      tags: [Explore]
+      operationId: list_works
+      summary: 筛选作品
+      description: type 对应 works.work_type，year 对应 release_date 的年份；keyword 查作品名称、原名及简介。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/WorkType'
+          description: 作品类型。
+        - name: studio_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 制作公司。
+        - name: year
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1000
+            maximum: 9999
+          description: 首播/公映年。
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 220
+          description: 关键词。
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [heat_score_desc, release_date_desc, title_asc]
+            default: heat_score_desc
+          description: 作品排序；相同值按主键升序。
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [items, total, page, page_size]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ExploreWork'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - work_id: 1
+                      title: 你的名字。
+                      original_title: 君の名は。
+                      work_type: ANIME
+                      studio_id: 1
+                      release_date: '2016-08-26'
+                      cover_url: /media/covers/bgm-160209.jpg
+                      heat_score: 126
+                  total: 1
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/works/{work_id}:
+    get:
+      tags: [Explore]
+      operationId: get_work
+      summary: 作品详情与分镜
+      description: 返回主要制作单位、实际媒体路径和所有可公开的关联场景。缺失的预告、OST、制作单位或图片返回 null。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: work_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/ExploreWorkDetail'
+              example:
+                code: 0
+                message: ok
+                data:
+                  work_id: 1
+                  title: 你的名字。
+                  original_title: 君の名は。
+                  work_type: ANIME
+                  studio_id: 1
+                  release_date: '2016-08-26'
+                  cover_url: /media/covers/bgm-160209.jpg
+                  heat_score: 126
+                  external_bgm_id: 160209
+                  director: 新海誠
+                  synopsis: 生活在不同地方的两名高中生因一段奇遇而结识。
+                  trailer_video_url: null
+                  ost_audio_url: null
+                  studio:
+                    studio_id: 1
+                    studio_name: CoMix Wave Films
+                    country: null
+                    founded_year: null
+                    logo_url: null
+                  scenes:
+                    - ws_id: 1
+                      work_id: 1
+                      title: 你的名字。
+                      spot_id: 1
+                      spot_name: 須賀神社男坂
+                      episode_no: null
+                      timestamp_sec: 4447
+                      anime_frame_url: /media/frames/160209-3ik9kj0a.jpg
+                      camera_guide: 在公共阶梯上对照画面。
+                      is_featured: 1
+                      source_url: https://www.google.com/maps/d/viewer?mid=1x6VZkTtu6d0FLZV_i_MFBYhwqYY
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: 40400 作品不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/spots:
+    get:
+      tags: [Explore]
+      operationId: list_spots
+      summary: 筛选过审地标
+      description: 仅返回 APPROVED 地标。区域筛选沿 parent_id 递归；多分镜对应同一地标时只计一条。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: region_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 包含本区域及沿 regions.parent_id 递归得到的全部下级。
+        - name: work_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 作品编号。
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 220
+          description: 地标名或地址。
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [checkin_count_desc, created_at_desc, spot_name_asc]
+            default: checkin_count_desc
+          description: 地标排序；相同值按主键升序。
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [items, total, page, page_size]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ExploreSpot'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - spot_id: 1
+                      spot_name: 須賀神社男坂
+                      region_id: 4
+                      address: null
+                      lng: 139.7233795
+                      lat: 35.685108
+                      cover_img_url: /media/real_photos/commons-197803564.jpg
+                      checkin_count: 13
+                  total: 1
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/spots/{spot_id}:
+    get:
+      tags: [Explore]
+      operationId: get_spot
+      summary: 地标详情与实拍对照
+      description: region_path 由国家到直属区划，按 parent_id 向上追溯。实拍列表仅含 APPROVED 打卡，按创建时间倒序。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: spot_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/ExploreSpotDetail'
+              example:
+                code: 0
+                message: ok
+                data:
+                  spot_id: 1
+                  spot_name: 須賀神社男坂
+                  region_id: 4
+                  address: null
+                  lng: 139.7233795
+                  lat: 35.685108
+                  cover_img_url: /media/real_photos/commons-197803564.jpg
+                  checkin_count: 13
+                  open_hours: null
+                  region_path:
+                    - region_id: 2
+                      region_name: 日本
+                      level: 1
+                    - region_id: 6
+                      region_name: 東京都
+                      level: 2
+                    - region_id: 3
+                      region_name: 東京都区部
+                      level: 3
+                    - region_id: 4
+                      region_name: 新宿区
+                      level: 4
+                  scenes:
+                    - ws_id: 1
+                      work_id: 1
+                      title: 你的名字。
+                      spot_id: 1
+                      spot_name: 須賀神社男坂
+                      episode_no: null
+                      timestamp_sec: 4447
+                      anime_frame_url: /media/frames/160209-3ik9kj0a.jpg
+                      camera_guide: 在公共阶梯上对照画面。
+                      is_featured: 1
+                      source_url: https://www.google.com/maps/d/viewer?mid=1x6VZkTtu6d0FLZV_i_MFBYhwqYY
+                  checkins:
+                    - checkin_id: 1
+                      ws_id: 1
+                      real_photo_url: /media/real_photos/commons-197803564.jpg
+                      shoot_date: '2026-03-18'
+                      comment: 从阶梯下方对照镜头。
+                      like_count: 5
+                      created_at: '2026-03-18T14:10:00+08:00'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: 40400 地标不存在或未公开
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/search:
+    get:
+      tags: [Explore]
+      operationId: search_catalog
+      summary: 跨作品、地标、分镜全文检索
+      description: 分别用 MATCH/AGAINST 命中 ft_works(title,original_title,synopsis)、ft_spots(spot_name,address)、ft_scenes(camera_guide)，均为
+        ngram。各分类独立按相关性降序，同分按主键升序。隐藏待审地标及其分镜。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 220
+          description: 全文检索词。
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+          description: 每个分类最多返回的条数。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/SearchResults'
+              example:
+                code: 0
+                message: ok
+                data:
+                  works:
+                    - work_id: 1
+                      title: 你的名字。
+                      relevance: 0.53
+                      highlight:
+                        - text: 你的
+                          matched: false
+                        - text: 名字
+                          matched: true
+                        - text: 。
+                          matched: false
+                  spots: []
+                  work_spots: []
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/recommendations:
+    get:
+      tags: [Explore]
+      operationId: get_recommendations
+      summary: 推荐同城地标与相似作品
+      description: 可传 spot_id、work_id 作为上下文。匿名至少提供其一；两者同传须有关联。已登录且无上下文时取本人打卡/订单偏好，同城候选按所在市级祖先归类，排除本人已打卡地标，作品优先同类型或同制作公司；无历史时返回热门过审地标与作品。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security:
+        - {}
+        - BearerAuth: []
+      parameters:
+        - name: spot_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 作为推荐依据的过审地标。
+        - name: work_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 作品编号。
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+          description: 每类推荐最多条数。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [spots, works]
+                    properties:
+                      spots:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ExploreSpot'
+                      works:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ExploreWork'
+              example:
+                code: 0
+                message: ok
+                data:
+                  spots:
+                    - spot_id: 1
+                      spot_name: 須賀神社男坂
+                      region_id: 4
+                      address: null
+                      lng: 139.7233795
+                      lat: 35.685108
+                      cover_img_url: /media/real_photos/commons-197803564.jpg
+                      checkin_count: 13
+                  works:
+                    - work_id: 1
+                      title: 你的名字。
+                      original_title: 君の名は。
+                      work_type: ANIME
+                      studio_id: 1
+                      release_date: '2016-08-26'
+                      cover_url: /media/covers/bgm-160209.jpg
+                      heat_score: 126
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 40400 上下文作品或地标不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/routes:
+    get:
+      tags: [Routes & Compare]
+      operationId: list_routes
+      summary: 浏览巡礼路线
+      description: 仅公开 APPROVED 路线，按主城市筛选；total_distance_km 由路线里程函数按站序计算。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: region_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 包含本区域及沿 regions.parent_id 递归得到的全部下级。
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 220
+          description: 路线名。
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [created_at_desc, est_cost_asc, total_distance_km_asc]
+            default: created_at_desc
+          description: 路线排序；相同值按主键升序。
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [items, total, page, page_size]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ExploreRoute'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - route_id: 1
+                      route_name: 重庆江岸电影路线
+                      region_id: 8
+                      est_days: 1
+                      est_cost: 80
+                      description: 沿重庆市区游览电影取景地。
+                      total_distance_km: 7.23
+                  total: 1
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags: [Routes & Compare]
+      operationId: submit_route
+      summary: 投稿巡礼路线
+      description: 路线与站点同一事务写入，creator_id 取当前用户并置 PENDING。至少一站，站点须已过审；同一路线 spot_id 唯一且 step_order 从 1 连续编号。
+      x-roles: [tourist]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitRoute'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [route_id, audit_status]
+                    properties:
+                      route_id:
+                        type: integer
+                        format: int64
+                        minimum: 1
+                      audit_status:
+                        $ref: '#/components/schemas/AuditStatus'
+              example:
+                code: 0
+                message: ok
+                data:
+                  route_id: 41
+                  audit_status: PENDING
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 40400 区域或站点不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/routes/{route_id}:
+    get:
+      tags: [Routes & Compare]
+      operationId: get_route
+      summary: 路线详情与地图连线
+      description: 按 step_order 升序输出站点与经纬度，经过无坐标的站点时地图留空。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: route_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/ExploreRouteDetail'
+              example:
+                code: 0
+                message: ok
+                data:
+                  route_id: 1
+                  route_name: 重庆江岸电影路线
+                  region_id: 8
+                  est_days: 1
+                  est_cost: 80
+                  description: 沿重庆市区游览电影取景地。
+                  total_distance_km: 7.23
+                  stops:
+                    - spot_id: 11
+                      step_order: 1
+                      stay_minutes: 35
+                      transport_note: null
+                      spot_name: 皇冠大扶梯
+                      lng: 106.5453781
+                      lat: 29.5545689
+                    - spot_id: 12
+                      step_order: 2
+                      stay_minutes: 35
+                      transport_note: null
+                      spot_name: 中山四路
+                      lng: 106.544017
+                      lat: 29.5666508
+                    - spot_id: 13
+                      step_order: 3
+                      stay_minutes: 35
+                      transport_note: null
+                      spot_name: 李子坝
+                      lng: 106.5339223
+                      lat: 29.5556616
+                    - spot_id: 14
+                      step_order: 4
+                      stay_minutes: 35
+                      transport_note: null
+                      spot_name: 罗汉寺
+                      lng: 106.5778425
+                      lat: 29.5625664
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: 40400 路线不存在或未公开
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/compare/routes:
+    post:
+      tags: [Routes & Compare]
+      operationId: compare_routes
+      summary: 路线雷达图横向对比
+      description: 按输入顺序返回五项原值。平均热度为各站 spots.checkin_count 的算术平均；当地均价为路线主城市及其子树地标上的 DISPATCHED、COMPLETED 订单 budget 平均值，单位元。没有可取平均的样本时返回
+        null。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [route_ids]
+              properties:
+                route_ids:
+                  type: array
+                  items:
+                    type: integer
+                    format: int64
+                    minimum: 1
+                  minItems: 2
+                  maxItems: 3
+                  uniqueItems: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RouteComparison'
+                    minItems: 2
+                    maxItems: 3
+              example:
+                code: 0
+                message: ok
+                data:
+                  - route_id: 1
+                    route_name: 重庆江岸电影路线
+                    total_distance_km: 7.23
+                    spot_count: 4
+                    est_cost: 80
+                    avg_checkin_count: 12.5
+                    local_avg_budget: 580
+                  - route_id: 2
+                    route_name: 大理古镇巡礼
+                    total_distance_km: 28.64
+                    spot_count: 3
+                    est_cost: 120
+                    avg_checkin_count: 8
+                    local_avg_budget: 502
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: 40400 路线不存在或未公开
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/compare/regions:
+    post:
+      tags: [Routes & Compare]
+      operationId: compare_regions
+      summary: 行政区域横向对比
+      description: 分别沿 parent_id 汇总每个子树，按输入顺序返回。密度为过审地标数除以该子树无子节点的行政单元数（地标/末级单元，叶子自身分母为 1）。打卡量仅计过审记录。旅拍单量按该地区全部订单去重计数，均价为
+        DISPATCHED、COMPLETED 订单的平均 budget（元），无样本为 null。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [region_ids]
+              properties:
+                region_ids:
+                  type: array
+                  items:
+                    type: integer
+                    format: int64
+                    minimum: 1
+                  minItems: 2
+                  maxItems: 3
+                  uniqueItems: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RegionComparison'
+                    minItems: 2
+                    maxItems: 3
+              example:
+                code: 0
+                message: ok
+                data:
+                  - region_id: 8
+                    region_name: 重庆市
+                    spot_count: 8
+                    leaf_region_count: 38
+                    spot_density: 0.21
+                    checkin_count: 55
+                    order_count: 48
+                    avg_budget: 580
+                  - region_id: 9
+                    region_name: 大理白族自治州
+                    spot_count: 6
+                    leaf_region_count: 12
+                    spot_density: 0.5
+                    checkin_count: 39
+                    order_count: 24
+                    avg_budget: 502
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: 40400 区域不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/data/import/excel:
+    post:
+      tags: [Routes & Compare]
+      operationId: import_excel
+      summary: 批量导入取景地工作簿
+      description: 上传 .xlsx，活动表按顺序使用 12 列：作品名、类型、首播或公映日、导演、地标名、区县代码、经度、纬度、定位说明、拍摄建议、取景出处、坐标出处。日期为 Excel 日期或 YYYY-MM-DD；区县代码须精确匹配四级
+        region_code，取景出处和坐标出处必填。使用当前管理员作为提交人。 已有记录按样本规则复用。整份文件成功返回明细；任何格式错误整批回滚，HTTP 400 / 40004 的 data 按 ImportResult 返回，success_count=0，failed
+        中定位错误项；表头、根节点或不可读文件错误仅返回 message，data 为 null。
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/ImportResult'
+              example:
+                code: 0
+                message: ok
+                data:
+                  success_count: 2
+                  failed_count: 0
+                  succeeded:
+                    - position: 2
+                      label: 皇冠大扶梯
+                      message: 取景关系已导入
+                    - position: 3
+                      label: 中山四路
+                      message: 取景关系已导入
+                  failed: []
+        '400':
+          $ref: '#/components/responses/ImportError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/data/export/excel:
+    get:
+      tags: [Routes & Compare]
+      operationId: export_excel
+      summary: 下载取景地巡礼清单
+      description: work_id、region_id 至少提供一个，均提供时取交集；每行一条可公开的作品—地标关系。导出展示列为作品名、类型、地标名、行政区、经度、纬度、拍摄建议、取景出处。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: work_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 作品编号。
+        - name: region_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 包含本区域及沿 regions.parent_id 递归得到的全部下级。
+      responses:
+        '200':
+          description: 下载文件
+          headers:
+            Content-Disposition:
+              description: 附件文件名
+              schema:
+                type: string
+                example: attachment; filename="spots.xlsx"
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/data/import/xml:
+    post:
+      tags: [Routes & Compare]
+      operationId: import_xml
+      summary: 批量导入路线 XML
+      description: 上传 UTF-8 XML，根 <routes version="1">，route 属性 name、region_code；stop 属性 order、region_code、name、stay_minutes。区划代码精确匹配，按区划及名称解析站点，顺序从
+        1 连续，同站不重复。以本次管理员为创建人，复用同创建人、主区域、名称的路线并替换有序站点。 已有记录按样本规则复用。整份文件成功返回明细；任何格式错误整批回滚，HTTP 400 / 40004 的 data 按 ImportResult
+        返回，success_count=0，failed 中定位错误项；表头、根节点或不可读文件错误仅返回 message，data 为 null。
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/ImportResult'
+              example:
+                code: 0
+                message: ok
+                data:
+                  success_count: 1
+                  failed_count: 0
+                  succeeded:
+                    - position: 1
+                      label: 重庆江岸电影路线
+                      message: 路线与 4 个站点已导入
+                  failed: []
+        '400':
+          $ref: '#/components/responses/ImportError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/data/export/xml:
+    get:
+      tags: [Routes & Compare]
+      operationId: export_xml
+      summary: 下载作品或路线 XML 档案
+      description: work_id / route_id 恰选一个。路线档案使用可回导的 <routes version="1"> 结构。作品档案根为 <work id="…">，内含 <title>、<work_type>、<scenes>；每个
+        <scene> 携带 ws_id、spot_id、spot_name 属性。仅导出可公开内容。
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: work_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 作品编号。
+        - name: route_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 已过审路线编号。
+      responses:
+        '200':
+          description: 下载文件
+          headers:
+            Content-Disposition:
+              description: 附件文件名
+              schema:
+                type: string
+                example: attachment; filename="archive.xml"
+          content:
+            application/xml:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: 40400 档案不存在或未公开
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/spots/submit:
+    post:
+      tags: [Checkins & Submissions]
+      operationId: submit_spot
+      summary: 投稿候审地标
+      description: 地区及作品必须存在；有 work_id 时在同一事务建立 work_spots。经纬度须成对提供或都省略。submitter_id 来自 JWT，audit_status=PENDING。
+      x-roles: [tourist]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitSpot'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [spot_id, audit_status]
+                    properties:
+                      spot_id:
+                        type: integer
+                        format: int64
+                        minimum: 1
+                      audit_status:
+                        $ref: '#/components/schemas/AuditStatus'
+              example:
+                code: 0
+                message: ok
+                data:
+                  spot_id: 1538
+                  audit_status: PENDING
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 40400 区域或作品不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 40900 同区划地标名重复
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/checkins:
+    post:
+      tags: [Checkins & Submissions]
+      operationId: submit_checkin
+      summary: 提交实拍对比打卡
+      description: 请求二选一：JSON 传已存储的 /media/ 图片路径；multipart 传图片文件。ws_id 必须对应已公开地标。用户从 JWT 取得，打卡进入 PENDING。
+      x-roles: [tourist]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckinByPath'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CheckinByUpload'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [checkin_id, audit_status]
+                    properties:
+                      checkin_id:
+                        type: integer
+                        format: int64
+                        minimum: 1
+                      audit_status:
+                        $ref: '#/components/schemas/AuditStatus'
+              example:
+                code: 0
+                message: ok
+                data:
+                  checkin_id: 15001
+                  audit_status: PENDING
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 40400 场景或本地图片不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/checkins/{checkin_id}/like:
+    post:
+      tags: [Checkins & Submissions]
+      operationId: like_checkin
+      summary: 给已过审的打卡点赞
+      description: 原子递增 like_count 并返回更新后的计数。每次成功请求累加一次；前端提交中禁用按钮，不自动重试。
+      x-roles: [tourist]
+      parameters:
+        - name: checkin_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [checkin_id, like_count]
+                    properties:
+                      checkin_id:
+                        type: integer
+                        format: int64
+                        minimum: 1
+                      like_count:
+                        type: integer
+                        minimum: 0
+              example:
+                code: 0
+                message: ok
+                data:
+                  checkin_id: 1
+                  like_count: 6
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 40400 打卡不存在或未公开
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/checkins:
+    get:
+      tags: [Checkins & Submissions]
+      operationId: list_my_checkins
+      summary: 我的打卡与审核进度
+      description: 始终按 JWT 用户筛选，允许查看本人各审核状态，按 created_at 降序、checkin_id 降序。
+      x-roles: [tourist]
+      parameters:
+        - name: audit_status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AuditStatus'
+          description: 审核状态。
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    required: [items, total, page, page_size]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/OwnCheckin'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - checkin_id: 1
+                      ws_id: 1
+                      real_photo_url: /media/real_photos/commons-197803564.jpg
+                      shoot_date: '2026-03-18'
+                      comment: 从阶梯下方对照镜头。
+                      like_count: 5
+                      created_at: '2026-03-18T14:10:00+08:00'
+                      audit_status: APPROVED
+                      spot_id: 1
+                      spot_name: 須賀神社男坂
+                      work_id: 1
+                      title: 你的名字。
+                  total: 1
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/photographers:
+    get:
+      tags: [Orders & Dispatch]
+      summary: 查询公开摄影师
+      operationId: list_photographers
+      description: 从 v_public_photographers 分页读取已通过资质审核的摄影师。按 rating_avg 降序、photographer_id 升序。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PublicPhotographer'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    additionalProperties: false
+                    required: [items, total, page, page_size]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - photographer_id: 12
+                      nickname: 演示摄影师
+                      base_region_id: 8
+                      base_price: 320
+                      style_tags: 街景,人像
+                      portfolio_url: null
+                      rating_avg: 4.8
+                    - photographer_id: 14
+                      nickname: 山城旅拍
+                      base_region_id: 8
+                      base_price: 400
+                      style_tags: 街景,人像
+                      portfolio_url: null
+                      rating_avg: 4.7
+                  total: 2
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: base_region_id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          required: false
+          in: query
+          description: 常驻市级区划 ID
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+  /api/v1/orders:
+    post:
+      tags: [Orders & Dispatch]
+      summary: 提交旅拍预约
+      operationId: create_booking
+      description: customer_id 取自当前账号，地标须已过审，shoot_end_time 晚于 shoot_start_time。创建时进入 PENDING_AUDIT。
+      responses:
+        '201':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/BookingOrder'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  order_id: 10001
+                  customer_id: 1
+                  spot_id: 13
+                  spot_name: 李子坝
+                  shoot_start_time: '2026-12-12T09:00:00+08:00'
+                  shoot_end_time: '2026-12-12T10:30:00+08:00'
+                  budget: 550
+                  requirements: 参考同款构图
+                  order_status: PENDING_AUDIT
+                  auditor_id: null
+                  created_at: '2026-12-01T13:00:00+08:00'
+                  task: null
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles: [tourist]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingCreate'
+  /api/v1/me/orders:
+    get:
+      tags: [Orders & Dispatch]
+      summary: 我的预约及交付
+      operationId: my_bookings
+      description: 按 customer_id 限定本人订单，created_at 降序、order_id 降序。task 为 null 表示尚未派单。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/BookingOrder'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    additionalProperties: false
+                    required: [items, total, page, page_size]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - order_id: 10001
+                      customer_id: 1
+                      spot_id: 13
+                      spot_name: 李子坝
+                      shoot_start_time: '2026-12-12T09:00:00+08:00'
+                      shoot_end_time: '2026-12-12T10:30:00+08:00'
+                      budget: 550
+                      requirements: 参考同款构图
+                      order_status: PENDING_AUDIT
+                      auditor_id: null
+                      created_at: '2026-12-01T13:00:00+08:00'
+                      task: null
+                  total: 1
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [tourist]
+      parameters:
+        - name: order_status
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+          required: false
+          in: query
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+  /api/v1/orders/{order_id}/cancel:
+    post:
+      tags: [Orders & Dispatch]
+      summary: 取消我的预约
+      operationId: cancel_booking
+      description: 限本人 PENDING_AUDIT、APPROVED_WAIT_DISPATCH 或 DISPATCHED 订单。在同一事务锁定订单，将已有未验收任务一并改为 CANCELLED。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/BookingStatusResult'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  order_id: 10001
+                  order_status: CANCELLED
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+      x-roles: [tourist]
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+  /api/v1/tasks/{task_id}/accept-and-rate:
+    post:
+      tags: [Orders & Dispatch]
+      summary: 验收成片并评分
+      operationId: accept_and_rate_task
+      description: 限订单本人，调用 sp_complete_task_and_rate(task_id, customer_rating)。DELIVERED → ACCEPTED，订单 DISPATCHED → COMPLETED。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AcceptanceReceipt'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  task_id: 901
+                  task_status: ACCEPTED
+                  order_id: 10001
+                  order_status: COMPLETED
+                  customer_rating: 5
+                  rating_avg: 4.82
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+      x-roles: [tourist]
+      parameters:
+        - in: path
+          name: task_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptanceInput'
+  /api/v1/photographer/tasks:
+    get:
+      tags: [Orders & Dispatch]
+      summary: 我的外拍任务
+      operationId: my_shoot_tasks
+      description: 以登录账号定位摄影师，在 v_photographer_my_tasks 以 photographer_user_id 绑定 JWT 的用户主键。按 shoot_start_time、task_id 升序。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PhotographerTaskDetail'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    additionalProperties: false
+                    required: [items, total, page, page_size]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - task_id: 901
+                      order_id: 10001
+                      photographer_id: 12
+                      task_status: ASSIGNED
+                      delivery_url: null
+                      customer_rating: null
+                      dispatched_at: '2026-12-02T09:30:00+08:00'
+                      completed_at: null
+                      spot_id: 13
+                      spot_name: 李子坝
+                      shoot_start_time: '2026-12-12T09:00:00+08:00'
+                      shoot_end_time: '2026-12-12T10:30:00+08:00'
+                      budget: 550
+                      requirements: 参考同款构图
+                      order_status: DISPATCHED
+                  total: 1
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [photographer]
+      parameters:
+        - name: task_status
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+          required: false
+          in: query
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+  /api/v1/photographer/tasks/{task_id}/status:
+    patch:
+      tags: [Orders & Dispatch]
+      summary: 接单并开始拍摄
+      operationId: start_shoot_task
+      description: 限本人 ASSIGNED 任务。一次更新进入 SHOOTING；“接单”与“开拍”是同一次流转。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/DispatchReceipt'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  task_id: 901
+                  task_status: SHOOTING
+                  order_id: 10001
+                  order_status: DISPATCHED
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+      x-roles: [photographer]
+      parameters:
+        - in: path
+          name: task_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartShootInput'
+  /api/v1/photographer/tasks/{task_id}/deliver:
+    post:
+      tags: [Orders & Dispatch]
+      summary: 提交成片
+      operationId: deliver_shoot_task
+      description: 限本人 SHOOTING 任务。JSON 提交已存在的本地媒体路径；multipart 上传 file，服务端存储后写 delivery_url 并转 DELIVERED。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/DeliveryReceipt'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  task_id: 901
+                  task_status: DELIVERED
+                  delivery_url: /media/real_photos/commons-cn-李子坝.jpg
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+      x-roles: [photographer]
+      parameters:
+        - in: path
+          name: task_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliverPathInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeliverFileInput'
+  /api/v1/admin/orders:
+    get:
+      tags: [Orders & Dispatch]
+      summary: 后台订单列表
+      operationId: review_bookings
+      description: 无状态筛选时待审核优先，其次待派单，再列其余状态；各类按 created_at、order_id 升序。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/BookingOrder'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    additionalProperties: false
+                    required: [items, total, page, page_size]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - order_id: 10001
+                      customer_id: 1
+                      spot_id: 13
+                      spot_name: 李子坝
+                      shoot_start_time: '2026-12-12T09:00:00+08:00'
+                      shoot_end_time: '2026-12-12T10:30:00+08:00'
+                      budget: 550
+                      requirements: 参考同款构图
+                      order_status: PENDING_AUDIT
+                      auditor_id: null
+                      created_at: '2026-12-01T13:00:00+08:00'
+                      task: null
+                  total: 1
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [admin]
+      parameters:
+        - name: order_status
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+          required: false
+          in: query
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+  /api/v1/admin/orders/{order_id}/audit:
+    post:
+      tags: [Orders & Dispatch]
+      summary: 审核旅拍订单
+      operationId: audit_booking
+      description: 仅 PENDING_AUDIT 可审核。APPROVED 转 APPROVED_WAIT_DISPATCH，REJECTED 转 REJECTED；auditor_id 取当前账号。驳回必填 reason，记入审核事件
+        JSON。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/BookingStatusResult'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  order_id: 10001
+                  order_status: APPROVED_WAIT_DISPATCH
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+      x-roles: [admin]
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewDecision'
+  /api/v1/admin/orders/{order_id}/candidate-photographers:
+    get:
+      tags: [Orders & Dispatch]
+      summary: 筛选候选摄影师
+      operationId: dispatch_candidates
+      description: 限待派单订单。沿地标 parent_id 追溯 level=3，与 base_region_id 相等且 verify_status=APPROVED。无市级归属时返回空页。其他非 CANCELLED 任务所关联订单的开始
+        < 本单结束且结束 > 本单开始即冲突。默认过滤冲突；include_conflicted=true 仅放开档期条件。按 rating_avg 降序、photographer_id 升序。界面从本次返回的候选中选取 photographer_id，返回空页时无可选人。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/DispatchCandidate'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    additionalProperties: false
+                    required: [items, total, page, page_size]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - photographer_id: 12
+                      nickname: 演示摄影师
+                      base_region_id: 8
+                      base_price: 320
+                      style_tags: 街景,人像
+                      portfolio_url: null
+                      rating_avg: 4.8
+                      is_conflicted: false
+                    - photographer_id: 14
+                      nickname: 山城旅拍
+                      base_region_id: 8
+                      base_price: 400
+                      style_tags: 街景,人像
+                      portfolio_url: null
+                      rating_avg: 4.7
+                      is_conflicted: false
+                  total: 2
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+      x-roles: [admin]
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: include_conflicted
+          schema:
+            type: boolean
+            default: false
+          required: false
+          in: query
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+  /api/v1/admin/orders/{order_id}/dispatch:
+    post:
+      tags: [Orders & Dispatch]
+      summary: 派发旅拍订单
+      operationId: dispatch_booking
+      description: 校验同城资格后调用 sp_dispatch_photo_order(order_id, photographer_id, 当前管理员 user_id, OUT task_id)。重新锁定并检查状态、档期和资质；失败回滚。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/DispatchReceipt'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  order_id: 10001
+                  order_status: DISPATCHED
+                  task_id: 901
+                  task_status: ASSIGNED
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/DispatchConflict'
+      x-roles: [admin]
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DispatchInput'
+  /api/v1/admin/audit-queue:
+    get:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 聚合待审队列
+      operationId: admin_review_queue
+      description: 合并 spots/checkins/routes 的 audit_status=PENDING 与 photographers 的 verify_status=PENDING。按 created_at、entity_type、entity_id
+        升序；detail 随 entity_type 返回审核所需资料。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminQueueItem'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    additionalProperties: false
+                    required: [items, total, page, page_size]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - entity_type: checkins
+                      entity_id: 15001
+                      created_at: '2026-12-01T13:00:00+08:00'
+                      detail:
+                        checkin_id: 15001
+                        ws_id: 1
+                        spot_name: 須賀神社男坂
+                        anime_frame_url: /media/frames/160209-3ik9kj0a.jpg
+                        real_photo_url: /media/real_photos/commons-197803564.jpg
+                        shoot_date: '2026-12-01'
+                        comment: 从阶梯下方向上取景
+                        user_id: 1
+                    - entity_type: photographers
+                      entity_id: 121
+                      created_at: '2026-12-01T13:00:00+08:00'
+                      detail:
+                        photographer_id: 121
+                        user_id: 1323
+                        real_name: 演示申请人
+                        id_card_no: DEMO-PH-121
+                        base_region_id: 8
+                        base_price: 320
+                        portfolio_url: /media/real_photos/commons-cn-后海.jpg
+                        style_tags: 城市街景
+                    - entity_type: routes
+                      entity_id: 41
+                      created_at: '2026-12-01T13:00:00+08:00'
+                      detail:
+                        route_id: 41
+                        route_name: 重庆电影取景半日线
+                        region_id: 8
+                        creator_id: 1
+                        est_days: 0.5
+                        est_cost: 80
+                        description: 沿重庆市区游览电影取景地。
+                        stops:
+                          - spot_id: 11
+                            spot_name: 皇冠大扶梯
+                            step_order: 1
+                          - spot_id: 13
+                            spot_name: 李子坝
+                            step_order: 2
+                    - entity_type: spots
+                      entity_id: 1538
+                      created_at: '2026-12-01T13:00:00+08:00'
+                      detail:
+                        spot_id: 1538
+                        spot_name: 巡礼观景台
+                        region_id: 102
+                        address: 重庆市渝中区
+                        lng: null
+                        lat: null
+                        open_hours: null
+                        cover_img_url: null
+                        checkin_count: 0
+                        audit_status: PENDING
+                        submitter_id: 1
+                        created_at: '2026-12-01T13:00:00+08:00'
+                  total: 4
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [admin]
+      parameters:
+        - name: entity_type
+          schema:
+            type: string
+            enum: [spots, checkins, routes, photographers]
+          required: false
+          in: query
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+  /api/v1/admin/audit/{entity_type}/{entity_id}:
+    post:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 审核地标、打卡、路线或摄影师
+      operationId: resolve_review
+      description: 仅审核待审项。审核原因写入 audit_logs 的审核快照，驳回必须填写。打卡写 checkins.auditor_id，通过时由 trg_checkin_approved_heat 增加热度。摄影师申请同步
+        users.audit_status 与 photographers.verify_status。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AdminReviewResult'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  entity_type: checkins
+                  entity_id: 15001
+                  decision: APPROVED
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+      x-roles: [admin]
+      parameters:
+        - in: path
+          name: entity_type
+          required: true
+          schema:
+            type: string
+            enum: [spots, checkins, routes, photographers]
+        - in: path
+          name: entity_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewDecision'
+  /api/v1/admin/crawl/bangumi:
+    post:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 在线采集一部动画
+      operationId: crawl_bangumi_subject
+      description: subject_id 对应 external_bgm_id。用 sync_subject(refresh=True) 读取 Bangumi 和 Anitabi；任一必需数据源请求失败或超时返回 502，空地标列表视为成功（新增数可为零）。download_images
+        默认 true。新 spots 进入 PENDING，作品/分镜无审核列，关联场景随地标审核公开；既有地标保持原状态。按 external_bgm_id、(region_id, spot_name)、source_key 去重，新增计数仅统计本次插入。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/CrawlSummary'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  subject_id: 1608
+                  work_id: 8
+                  title: 灌篮高手
+                  new_spot_count: 1
+                  new_scene_count: 2
+                  elapsed_ms: 1310
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          $ref: '#/components/responses/CrawlUnavailable'
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BangumiCrawlInput'
+  /api/v1/admin/works:
+    post:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 新增作品
+      operationId: admin_create_work
+      description: 提交完整可编辑档案，可空字段省略即置空。检查 studio_id 存在，按 external_bgm_id 或 (title, work_type, release_date) 识别重复版本。heat_score
+        由打卡统计维护。
+      responses:
+        '201':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AdminWorkRecord'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  work_id: 78
+                  title: 去有风的地方
+                  original_title: 去有风的地方
+                  work_type: DRAMA
+                  external_bgm_id: null
+                  studio_id: null
+                  director: null
+                  release_date: '2023-01-03'
+                  cover_url: null
+                  trailer_video_url: null
+                  ost_audio_url: null
+                  synopsis: null
+                  heat_score: 0
+                  created_at: '2026-12-01T13:00:00+08:00'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 40900 同版本作品或外部作品编号已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminWorkWrite'
+  /api/v1/admin/works/{work_id}:
+    put:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 替换作品档案
+      operationId: admin_replace_work
+      description: 提交完整可编辑档案，可空字段省略即置空。检查 studio_id 存在，按 external_bgm_id 或 (title, work_type, release_date) 识别重复版本。heat_score
+        由打卡统计维护。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AdminWorkRecord'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  work_id: 78
+                  title: 去有风的地方
+                  original_title: 去有风的地方
+                  work_type: DRAMA
+                  external_bgm_id: null
+                  studio_id: null
+                  director: null
+                  release_date: '2023-01-03'
+                  cover_url: null
+                  trailer_video_url: null
+                  ost_audio_url: null
+                  synopsis: null
+                  heat_score: 0
+                  created_at: '2026-12-01T13:00:00+08:00'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 40900 同版本作品或外部作品编号已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-roles: [admin]
+      parameters:
+        - in: path
+          name: work_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminWorkWrite'
+    delete:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 删除作品
+      operationId: admin_delete_work
+      description: 删除成功返回目标主键。现有外键引用时保留记录，返回 40901。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      work_id:
+                        type: integer
+                        format: int64
+                        minimum: 1
+                    additionalProperties: false
+                    required: [work_id]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  work_id: 78
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InUse'
+      x-roles: [admin]
+      parameters:
+        - in: path
+          name: work_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+  /api/v1/admin/spots/{spot_id}:
+    put:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 替换地标档案
+      operationId: admin_replace_spot
+      description: lng、lat 同时有值或同时为空。可空字段省略即置空，保留原审核状态与投稿人。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AdminSpotRecord'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  spot_id: 13
+                  spot_name: 李子坝
+                  region_id: 102
+                  address: 重庆市渝中区
+                  lng: 106.5339223
+                  lat: 29.5556616
+                  open_hours: null
+                  cover_img_url: null
+                  checkin_count: 8
+                  audit_status: APPROVED
+                  submitter_id: null
+                  created_at: '2026-12-01T13:00:00+08:00'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 40900 同一区划已有同名地标
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-roles: [admin]
+      parameters:
+        - in: path
+          name: spot_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSpotWrite'
+    delete:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 删除地标
+      operationId: admin_delete_spot
+      description: 删除成功返回目标主键。现有外键引用时保留记录，返回 40901。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      spot_id:
+                        type: integer
+                        format: int64
+                        minimum: 1
+                    additionalProperties: false
+                    required: [spot_id]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  spot_id: 78
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InUse'
+      x-roles: [admin]
+      parameters:
+        - in: path
+          name: spot_id
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+  /api/v1/regions/tree:
+    get:
+      tags: ['Admin CRUD, Audit Queue & Live Crawl']
+      summary: 行政区划逐级选择
+      operationId: region_options
+      description: 省略 parent_id 返回根国家，传入时返回直接子区域。叶节点返回空数组。按 region_id 升序，has_children 表示还有下级行政区。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RegionOption'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  - region_id: 1
+                    parent_id: null
+                    region_code: '100000'
+                    region_name: 中华人民共和国
+                    level: 1
+                    center_lng: 116.3683244
+                    center_lat: 39.915085
+                    has_children: true
+                  - region_id: 2
+                    parent_id: null
+                    region_code: JP
+                    region_name: 日本
+                    level: 1
+                    center_lng: 139.6917
+                    center_lat: 35.6895
+                    has_children: true
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles: [anon, tourist, photographer, admin, auditor]
+      security: []
+      parameters:
+        - name: parent_id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          required: false
+          in: query
+  /api/v1/analytics/overview:
+    get:
+      tags: [Analytics & Reports]
+      summary: 全站经营概览
+      operationId: analytics_overview
+      description: 作品与地标按各基表计数。pending_count 合并四类内容/资质待审及 PENDING_AUDIT 订单。order_count 与预算区间统计全部订单，营收按 DISPATCHED、COMPLETED
+        的 budget 计，单位元。按 shoot_start_time 返回截至本月的连续 12 个自然月，按月份升序，空月补零。price_distribution 按 budget 划为 [0,300)、[300,600)、[600,1000)、[1000,+∞)
+        元四档，依此顺序输出。work_type_distribution 按 ANIME、MOVIE、DRAMA 输出作品数。价格档和作品类型均含零值，其他指标为全库累计。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AnalyticsOverview'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  work_count: 99
+                  spot_count: 1537
+                  pending_count: 54
+                  order_count: 12000
+                  total_revenue: 4200000
+                  monthly_trend:
+                    - month: 2026-01
+                      order_count: 640
+                      total_revenue: 224000
+                    - month: 2026-02
+                      order_count: 650
+                      total_revenue: 227500
+                    - month: 2026-03
+                      order_count: 800
+                      total_revenue: 280000
+                    - month: 2026-04
+                      order_count: 1450
+                      total_revenue: 507500
+                    - month: 2026-05
+                      order_count: 840
+                      total_revenue: 294000
+                    - month: 2026-06
+                      order_count: 790
+                      total_revenue: 276500
+                    - month: 2026-07
+                      order_count: 1180
+                      total_revenue: 413000
+                    - month: 2026-08
+                      order_count: 1260
+                      total_revenue: 441000
+                    - month: 2026-09
+                      order_count: 850
+                      total_revenue: 297500
+                    - month: 2026-10
+                      order_count: 1590
+                      total_revenue: 556500
+                    - month: 2026-11
+                      order_count: 930
+                      total_revenue: 325500
+                    - month: 2026-12
+                      order_count: 1020
+                      total_revenue: 357000
+                  price_distribution:
+                    - price_band: <300
+                      order_count: 2100
+                    - price_band: 300-599.99
+                      order_count: 6100
+                    - price_band: 600-999.99
+                      order_count: 3800
+                    - price_band: '>=1000'
+                      order_count: 0
+                  work_type_distribution:
+                    - work_type: ANIME
+                      work_count: 80
+                    - work_type: MOVIE
+                      work_count: 10
+                    - work_type: DRAMA
+                      work_count: 9
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [admin, auditor]
+  /api/v1/analytics/drilldown:
+    get:
+      tags: [Analytics & Reports]
+      summary: 逐级钻取区域及地标
+      operationId: region_drilldown
+      description: 无 parent_region_id 时从国家开始，breadcrumb 为空；指定父区域后返回从国家到该节点的路径。每个子区域汇总以 parent_id 递归 CTE 找到的子树，父区域直属地标逐个单列，叶节点只返回直属地标。checkin_count
+        汇总 spots.checkin_count，order_count 按全部订单，total_revenue 按已派单与已完成订单预算。各事实先按地标聚合，避免重复计数。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AnalyticsDrilldown'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  breadcrumb: []
+                  items:
+                    - kind: region
+                      region_id: 1
+                      region_name: 中华人民共和国
+                      level: 1
+                      spot_count: 72
+                      checkin_count: 2000
+                      order_count: 2900
+                      total_revenue: 1015000
+                    - kind: region
+                      region_id: 2
+                      region_name: 日本
+                      level: 1
+                      spot_count: 1465
+                      checkin_count: 8400
+                      order_count: 9100
+                      total_revenue: 3185000
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles: [admin, auditor]
+      parameters:
+        - name: parent_region_id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          required: false
+          in: query
+  /api/v1/analytics/associations:
+    get:
+      tags: [Analytics & Reports]
+      summary: 制作公司、作品与城市关联统计
+      operationId: studio_city_associations
+      description: photo_orders.spot_id → spots；work_spots 去重 (spot_id,work_id) 后连接 works → studios。城市从 spots.region_id 沿
+        parent_id 追溯 level=3。每单按不同作品数等分预算与单量，只纳入 DISPATCHED、COMPLETED。未标注的公司、作品或城市各归相应未知节点；无映射订单归未关联作品。节点 id 使用类型和主键（如 studio:8），未知键使用类型加
+        :unknown。links.value 为分摊营收（元），边依次连接制作公司→作品→城市；ranking 依分摊营收降序返回前十组合。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AnalyticsAssociations'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  nodes:
+                    - id: studio:8
+                      name: 东映动画
+                      kind: studio
+                    - id: work:8
+                      name: 灌篮高手
+                      kind: work
+                    - id: city:46
+                      name: 镰仓市
+                      kind: city
+                  links:
+                    - source: studio:8
+                      target: work:8
+                      value: 320
+                    - source: work:8
+                      target: city:46
+                      value: 320
+                  ranking:
+                    - studio_id: 8
+                      studio_name: 东映动画
+                      work_id: 8
+                      title: 灌篮高手
+                      region_id: 46
+                      region_name: 镰仓市
+                      attributed_orders: 1
+                      total_revenue: 320
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [admin, auditor]
+      parameters:
+        - name: start_date
+          schema:
+            type: string
+            format: date
+          required: false
+          in: query
+          description: 按业务时区的拍摄日期起，含当日
+        - name: end_date
+          schema:
+            type: string
+            format: date
+          required: false
+          in: query
+          description: 按业务时区的拍摄日期止，含当日；须不早于 start_date
+  /api/v1/analytics/export:
+    get:
+      tags: [Analytics & Reports]
+      summary: 下载经营分析报告
+      operationId: export_analytics_report
+      description: format=pdf 返回 PDF，format=docx 返回 Word。拍摄日期开闭区间由 start_date/end_date 的自然日确定；未传起止日期时使用全部订单。实时生成含统计表格、内嵌趋势图和分布图的文件。
+      responses:
+        '200':
+          description: 下载统计报告
+          headers:
+            Content-Disposition:
+              description: 附件文件名与所选格式匹配
+              schema:
+                type: string
+              example: attachment; filename="seichi-report.pdf"
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [admin, auditor]
+      parameters:
+        - name: format
+          schema:
+            type: string
+            enum: [pdf, docx]
+          required: true
+          in: query
+        - name: start_date
+          schema:
+            type: string
+            format: date
+          required: false
+          in: query
+          description: 按业务时区的拍摄日期起，含当日
+        - name: end_date
+          schema:
+            type: string
+            format: date
+          required: false
+          in: query
+          description: 按业务时区的拍摄日期止，含当日；须不早于 start_date
+  /api/v1/security/roles:
+    get:
+      tags: [Security Audit]
+      summary: 角色与权限说明
+      operationId: audit_role_directory
+      description: 查询 roles，按 role_id 升序。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditRoleDescription'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  - role_id: 1
+                    role_name: tourist
+                    permissions_desc: 浏览影视地标、发布打卡、预约旅拍和验收交付
+                  - role_id: 2
+                    role_name: photographer
+                    permissions_desc: 维护作品集、接收派工、交付旅拍作品
+                  - role_id: 3
+                    role_name: admin
+                    permissions_desc: 审核注册与档案、维护路线、审核及派发旅拍订单
+                  - role_id: 4
+                    role_name: auditor
+                    permissions_desc: 查询访问记录、审阅操作日志及异常统计
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [admin, auditor]
+  /api/v1/security/logs:
+    get:
+      tags: [Security Audit]
+      summary: 查询操作日志与前后快照
+      operationId: audit_log_search
+      description: 所有条件取交集；按 created_at、log_id 降序。only_anomaly=true 筛出业务时区 [02:00,05:00) 的 UPDATE/DELETE（小时 2、3、4，与阶段一验收 SQL
+        相同）。快照按原有 JSON 键透传。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AuditLogRecord'
+                      total:
+                        type: integer
+                        minimum: 0
+                      page:
+                        type: integer
+                        minimum: 1
+                      page_size:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    additionalProperties: false
+                    required: [items, total, page, page_size]
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  items:
+                    - log_id: 38901
+                      user_id: 3
+                      action_type: UPDATE
+                      target_table: photo_orders
+                      record_id: 10001
+                      old_data_json:
+                        budget: 550
+                      new_data_json:
+                        budget: 610
+                      client_ip: 192.0.2.4
+                      created_at: '2026-12-02T02:10:00+08:00'
+                  total: 1
+                  page: 1
+                  page_size: 20
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [admin, auditor]
+      parameters:
+        - name: user_id
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          required: false
+          in: query
+        - name: action_type
+          schema:
+            $ref: '#/components/schemas/ActionType'
+          required: false
+          in: query
+        - name: target_table
+          schema:
+            type: string
+            maxLength: 64
+          required: false
+          in: query
+        - name: start_time
+          schema:
+            type: string
+            format: date-time
+          required: false
+          in: query
+          description: 起始时间，含
+        - name: end_time
+          schema:
+            type: string
+            format: date-time
+          required: false
+          in: query
+          description: 截止时间，不含；须晚于起始时间
+        - name: only_anomaly
+          schema:
+            type: boolean
+            default: false
+          required: false
+          in: query
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+  /api/v1/security/stats:
+    get:
+      tags: [Security Audit]
+      summary: 操作热力分布及异常告警
+      operationId: audit_log_statistics
+      description: 按 start_time（含）、end_time（不含）过滤。按 ActionType 枚举顺序输出六类操作计数；按小时升序输出 0–23 时共 24 项，操作类型与小时均补零。返回非空 user_id 的高频操作前十（降序，同量按
+        user_id 升序）。anomaly_count 统计全部凌晨 2、3、4 时的 UPDATE/DELETE；recent_anomalies 取最近 20 条，更多用 logs?only_anomaly=true 分页。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum: [0]
+                  message:
+                    type: string
+                    enum: [ok]
+                  data:
+                    $ref: '#/components/schemas/AuditStatistics'
+                additionalProperties: false
+                required: [code, message, data]
+              example:
+                code: 0
+                message: ok
+                data:
+                  action_distribution:
+                    - action_type: LOGIN
+                      log_count: 9
+                    - action_type: QUERY
+                      log_count: 19
+                    - action_type: INSERT
+                      log_count: 13
+                    - action_type: UPDATE
+                      log_count: 10
+                    - action_type: DELETE
+                      log_count: 3
+                    - action_type: EXPORT
+                      log_count: 0
+                  hourly_activity:
+                    - hour: 0
+                      log_count: 0
+                    - hour: 1
+                      log_count: 0
+                    - hour: 2
+                      log_count: 1
+                    - hour: 3
+                      log_count: 0
+                    - hour: 4
+                      log_count: 0
+                    - hour: 5
+                      log_count: 0
+                    - hour: 6
+                      log_count: 1
+                    - hour: 7
+                      log_count: 2
+                    - hour: 8
+                      log_count: 3
+                    - hour: 9
+                      log_count: 5
+                    - hour: 10
+                      log_count: 4
+                    - hour: 11
+                      log_count: 3
+                    - hour: 12
+                      log_count: 2
+                    - hour: 13
+                      log_count: 4
+                    - hour: 14
+                      log_count: 6
+                    - hour: 15
+                      log_count: 5
+                    - hour: 16
+                      log_count: 4
+                    - hour: 17
+                      log_count: 3
+                    - hour: 18
+                      log_count: 2
+                    - hour: 19
+                      log_count: 2
+                    - hour: 20
+                      log_count: 4
+                    - hour: 21
+                      log_count: 2
+                    - hour: 22
+                      log_count: 1
+                    - hour: 23
+                      log_count: 0
+                  top_users:
+                    - user_id: 3
+                      log_count: 12
+                    - user_id: 1
+                      log_count: 11
+                    - user_id: 4
+                      log_count: 9
+                    - user_id: 2
+                      log_count: 8
+                    - user_id: 7
+                      log_count: 5
+                    - user_id: 9
+                      log_count: 4
+                    - user_id: 6
+                      log_count: 3
+                    - user_id: 10
+                      log_count: 2
+                  anomaly_count: 1
+                  recent_anomalies:
+                    - log_id: 38901
+                      user_id: 3
+                      action_type: UPDATE
+                      target_table: photo_orders
+                      record_id: 10001
+                      old_data_json:
+                        budget: 550
+                      new_data_json:
+                        budget: 610
+                      client_ip: 192.0.2.4
+                      created_at: '2026-12-02T02:10:00+08:00'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles: [admin, auditor]
+      parameters:
+        - name: start_time
+          schema:
+            type: string
+            format: date-time
+          required: false
+          in: query
+          description: 起始时间，含
+        - name: end_time
+          schema:
+            type: string
+            format: date-time
+          required: false
+          in: query
+          description: 截止时间，不含；须晚于起始时间
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      description: 页码，从 1 开始。
+    PageSize:
+      name: page_size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: 每页条数。
+  responses:
+    ValidationError:
+      description: 40000 参数校验失败，请检查输入。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_40000:
+              summary: 参数校验失败，请检查输入。
+              value:
+                code: 40000
+                message: 参数校验失败，请检查输入。
+                data: null
+    Unauthorized:
+      description: 40100 请登录或重新登录。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_40100:
+              summary: 请登录或重新登录。
+              value:
+                code: 40100
+                message: 请登录或重新登录。
+                data: null
+    Forbidden:
+      description: 40300 当前账号无权访问该功能或记录。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_40300:
+              summary: 当前账号无权访问该功能或记录。
+              value:
+                code: 40300
+                message: 当前账号无权访问该功能或记录。
+                data: null
+    NotFound:
+      description: 40400 所请求的资源不存在。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_40400:
+              summary: 所请求的资源不存在。
+              value:
+                code: 40400
+                message: 所请求的资源不存在。
+                data: null
+    InvalidState:
+      description: 40003 当前状态不允许该操作，请刷新后查看。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_40003:
+              summary: 当前状态不允许该操作，请刷新后查看。
+              value:
+                code: 40003
+                message: 当前状态不允许该操作，请刷新后查看。
+                data: null
+    InUse:
+      description: 40901 记录仍被其他数据引用，无法删除。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_40901:
+              summary: 记录仍被其他数据引用，无法删除。
+              value:
+                code: 40901
+                message: 记录仍被其他数据引用，无法删除。
+                data: null
+    DispatchConflict:
+      description: 40001 摄影师在该时段已有拍摄任务，请重新选择。 / 40002 目标摄影师尚未通过资质审核，无法派单。 / 40003 当前状态不允许该操作，请刷新后查看。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_40001:
+              summary: 摄影师在该时段已有拍摄任务，请重新选择。
+              value:
+                code: 40001
+                message: 摄影师在该时段已有拍摄任务，请重新选择。
+                data: null
+            error_40002:
+              summary: 目标摄影师尚未通过资质审核，无法派单。
+              value:
+                code: 40002
+                message: 目标摄影师尚未通过资质审核，无法派单。
+                data: null
+            error_40003:
+              summary: 当前状态不允许该操作，请刷新后查看。
+              value:
+                code: 40003
+                message: 当前状态不允许该操作，请刷新后查看。
+                data: null
+    CrawlUnavailable:
+      description: 50001 外部采集源请求失败或超时，请稍后重试。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_50001:
+              summary: 外部采集源请求失败或超时，请稍后重试。
+              value:
+                code: 50001
+                message: 外部采集源请求失败或超时，请稍后重试。
+                data: null
+    ImportError:
+      description: 40000 参数校验失败，请检查输入。 / 40004 文件导入格式错误，请按模板修正。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            error_40000:
+              summary: 参数校验失败，请检查输入。
+              value:
+                code: 40000
+                message: 参数校验失败，请检查输入。
+                data: null
+            error_40004:
+              summary: 文件导入格式错误，请按模板修正。
+              value:
+                code: 40004
+                message: 文件导入格式错误，请按模板修正。
+                data:
+                  success_count: 0
+                  failed_count: 1
+                  succeeded: []
+                  failed:
+                    - position: 2
+                      label: 区县代码
+                      message: 第 2 行的区县代码没有匹配到四级区划。
+  schemas:
+    WorkType:
+      type: string
+      enum: [ANIME, MOVIE, DRAMA]
+    AuditStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+    RoleCode:
+      type: string
+      enum: [tourist, photographer, admin, auditor]
+    OrderStatus:
+      type: string
+      enum: [PENDING_AUDIT, APPROVED_WAIT_DISPATCH, DISPATCHED, COMPLETED, CANCELLED, REJECTED]
+    TaskStatus:
+      type: string
+      enum: [ASSIGNED, SHOOTING, DELIVERED, ACCEPTED, CANCELLED]
+    ActionType:
+      type: string
+      enum: [LOGIN, QUERY, INSERT, UPDATE, DELETE, EXPORT]
+    ErrorResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          enum: [40000, 40001, 40002, 40003, 40004, 40100, 40300, 40400, 40900, 40901, 50001]
+        message:
+          type: string
+        data:
+          description: 文件错误可携带定位明细，其余业务错误为 null。
+          oneOf:
+            - $ref: '#/components/schemas/ImportResult'
+            - type: object
+              nullable: true
+              enum: [null]
+    SessionAccount:
+      type: object
+      required: [user_id, username, nickname, role_name, audit_status]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+          minimum: 1
+        username:
+          type: string
+          maxLength: 100
+        nickname:
+          type: string
+          maxLength: 120
+        role_name:
+          $ref: '#/components/schemas/RoleCode'
+        audit_status:
+          $ref: '#/components/schemas/AuditStatus'
+    TouristRegistration:
+      type: object
+      required: [username, password, nickname, role_name]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 1
+          format: password
+          writeOnly: true
+        nickname:
+          type: string
+          minLength: 1
+          maxLength: 120
+        phone:
+          type: string
+          maxLength: 40
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        role_name:
+          type: string
+          enum: [tourist]
+      additionalProperties: false
+    PhotographerRegistration:
+      type: object
+      required: [username, password, nickname, role_name, base_region_id, real_name, id_card_no, base_price]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 1
+          format: password
+          writeOnly: true
+        nickname:
+          type: string
+          minLength: 1
+          maxLength: 120
+        phone:
+          type: string
+          maxLength: 40
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        role_name:
+          type: string
+          enum: [photographer]
+        base_region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        real_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        id_card_no:
+          type: string
+          minLength: 1
+          maxLength: 48
+          writeOnly: true
+        base_price:
+          type: number
+          minimum: 0
+        style_tags:
+          type: string
+          maxLength: 255
+        portfolio_url:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+    LoginCredentials:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 1
+          format: password
+          writeOnly: true
+    DemoAccount:
+      type: object
+      required: [username, role_name, nickname]
+      properties:
+        username:
+          type: string
+        role_name:
+          $ref: '#/components/schemas/RoleCode'
+        nickname:
+          type: string
+    ExploreWork:
+      type: object
+      required: [work_id, title, original_title, work_type, studio_id, release_date, cover_url, heat_score]
+      properties:
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+        original_title:
+          type: string
+          nullable: true
+        work_type:
+          $ref: '#/components/schemas/WorkType'
+        studio_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        release_date:
+          type: string
+          format: date
+          nullable: true
+        cover_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          example: /media/covers/bgm-1608.jpg
+          nullable: true
+        heat_score:
+          type: integer
+          minimum: 0
+    ExploreSpot:
+      type: object
+      required: [spot_id, spot_name, region_id, address, lng, lat, cover_img_url, checkin_count]
+      properties:
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          nullable: true
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        cover_img_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        checkin_count:
+          type: integer
+          minimum: 0
+    ExploreScene:
+      type: object
+      required: [ws_id, work_id, title, spot_id, spot_name, episode_no, timestamp_sec, anime_frame_url, camera_guide, is_featured,
+        source_url]
+      properties:
+        ws_id:
+          type: integer
+          format: int64
+          minimum: 1
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+        episode_no:
+          type: string
+          nullable: true
+        timestamp_sec:
+          type: integer
+          minimum: 0
+          nullable: true
+        anime_frame_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        camera_guide:
+          type: string
+          nullable: true
+        is_featured:
+          type: integer
+          enum: [0, 1]
+        source_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+    FeaturedScene:
+      type: object
+      required: [ws_id, work_id, title, spot_id, spot_name, episode_no, timestamp_sec, anime_frame_url, camera_guide, is_featured,
+        source_url, cover_img_url]
+      properties:
+        ws_id:
+          type: integer
+          format: int64
+          minimum: 1
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+        episode_no:
+          type: string
+          nullable: true
+        timestamp_sec:
+          type: integer
+          minimum: 0
+          nullable: true
+        anime_frame_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        camera_guide:
+          type: string
+          nullable: true
+        is_featured:
+          type: integer
+          enum: [0, 1]
+        source_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        cover_img_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+      description: cover_img_url 取自地标实景，anime_frame_url 取自作品分镜。分别允许为空。
+    ExploreCheckin:
+      type: object
+      required: [checkin_id, ws_id, real_photo_url, shoot_date, comment, like_count, created_at]
+      properties:
+        checkin_id:
+          type: integer
+          format: int64
+          minimum: 1
+        ws_id:
+          type: integer
+          format: int64
+          minimum: 1
+        real_photo_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        shoot_date:
+          type: string
+          format: date
+        comment:
+          type: string
+          nullable: true
+        like_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+    OwnCheckin:
+      type: object
+      required: [checkin_id, ws_id, real_photo_url, shoot_date, comment, like_count, created_at, audit_status, spot_id, spot_name,
+        work_id, title]
+      properties:
+        checkin_id:
+          type: integer
+          format: int64
+          minimum: 1
+        ws_id:
+          type: integer
+          format: int64
+          minimum: 1
+        real_photo_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        shoot_date:
+          type: string
+          format: date
+        comment:
+          type: string
+          nullable: true
+        like_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        audit_status:
+          $ref: '#/components/schemas/AuditStatus'
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+    ExploreRegion:
+      type: object
+      required: [region_id, region_name, level]
+      properties:
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        region_name:
+          type: string
+        level:
+          type: integer
+          minimum: 1
+          maximum: 4
+    ExploreStudio:
+      type: object
+      required: [studio_id, studio_name, country, founded_year, logo_url]
+      properties:
+        studio_id:
+          type: integer
+          format: int64
+          minimum: 1
+        studio_name:
+          type: string
+        country:
+          type: string
+          nullable: true
+        founded_year:
+          type: integer
+          nullable: true
+        logo_url:
+          type: string
+          nullable: true
+      nullable: true
+    ExploreHome:
+      type: object
+      required: [hot_works, featured_scenes, counts]
+      properties:
+        hot_works:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExploreWork'
+        featured_scenes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeaturedScene'
+        counts:
+          type: object
+          required: [work_count, spot_count, route_count, checkin_count]
+          properties:
+            work_count:
+              type: integer
+              minimum: 0
+            spot_count:
+              type: integer
+              minimum: 0
+            route_count:
+              type: integer
+              minimum: 0
+            checkin_count:
+              type: integer
+              minimum: 0
+    MapPoint:
+      type: object
+      required: [spot_id, spot_name, region_id, address, cover_img_url, checkin_count, lng, lat, work_ids]
+      properties:
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          nullable: true
+        cover_img_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        checkin_count:
+          type: integer
+          minimum: 0
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        work_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+          uniqueItems: true
+    ExploreWorkDetail:
+      type: object
+      required: [work_id, title, original_title, work_type, studio_id, release_date, cover_url, heat_score, external_bgm_id,
+        director, synopsis, trailer_video_url, ost_audio_url, studio, scenes]
+      properties:
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+        original_title:
+          type: string
+          nullable: true
+        work_type:
+          $ref: '#/components/schemas/WorkType'
+        studio_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        release_date:
+          type: string
+          format: date
+          nullable: true
+        cover_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          example: /media/covers/bgm-1608.jpg
+          nullable: true
+        heat_score:
+          type: integer
+          minimum: 0
+        external_bgm_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        director:
+          type: string
+          nullable: true
+        synopsis:
+          type: string
+          nullable: true
+        trailer_video_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        ost_audio_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        studio:
+          $ref: '#/components/schemas/ExploreStudio'
+        scenes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExploreScene'
+    ExploreSpotDetail:
+      type: object
+      required: [spot_id, spot_name, region_id, address, lng, lat, cover_img_url, checkin_count, open_hours, region_path,
+        scenes, checkins]
+      properties:
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          nullable: true
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        cover_img_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+          nullable: true
+        checkin_count:
+          type: integer
+          minimum: 0
+        open_hours:
+          type: string
+          nullable: true
+        region_path:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExploreRegion'
+        scenes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExploreScene'
+        checkins:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExploreCheckin'
+    WorkSearchHit:
+      type: object
+      required: [work_id, title, relevance, highlight]
+      properties:
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+        relevance:
+          type: number
+        highlight:
+          type: array
+          items:
+            type: object
+            required: [text, matched]
+            properties:
+              text:
+                type: string
+              matched:
+                type: boolean
+          description: 依次拼接成一段纯文本，仅对 matched=true 的片段着色。
+    SpotSearchHit:
+      type: object
+      required: [spot_id, spot_name, relevance, highlight]
+      properties:
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+        relevance:
+          type: number
+        highlight:
+          type: array
+          items:
+            type: object
+            required: [text, matched]
+            properties:
+              text:
+                type: string
+              matched:
+                type: boolean
+          description: 依次拼接成一段纯文本，仅对 matched=true 的片段着色。
+    SceneSearchHit:
+      type: object
+      required: [ws_id, spot_name, relevance, highlight]
+      properties:
+        ws_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+        relevance:
+          type: number
+        highlight:
+          type: array
+          items:
+            type: object
+            required: [text, matched]
+            properties:
+              text:
+                type: string
+              matched:
+                type: boolean
+          description: 依次拼接成一段纯文本，仅对 matched=true 的片段着色。
+    SearchResults:
+      type: object
+      required: [works, spots, work_spots]
+      properties:
+        works:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkSearchHit'
+        spots:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpotSearchHit'
+        work_spots:
+          type: array
+          items:
+            $ref: '#/components/schemas/SceneSearchHit'
+    ExploreRoute:
+      type: object
+      required: [route_id, route_name, region_id, est_days, est_cost, description, total_distance_km]
+      properties:
+        route_id:
+          type: integer
+          format: int64
+          minimum: 1
+        route_name:
+          type: string
+          maxLength: 220
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        est_days:
+          type: number
+          nullable: true
+        est_cost:
+          type: number
+          minimum: 0
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        total_distance_km:
+          type: number
+          minimum: 0
+          description: fn_calc_route_distance_km 的结果，单位公里。少于两站为 0，两站及以上有缺失坐标时为 null。
+          nullable: true
+    RouteStopInput:
+      type: object
+      required: [spot_id, step_order]
+      properties:
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        step_order:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        stay_minutes:
+          type: integer
+          minimum: 0
+          maximum: 65535
+        transport_note:
+          type: string
+          maxLength: 500
+    ExploreRouteStop:
+      type: object
+      required: [spot_id, step_order, stay_minutes, transport_note, spot_name, lng, lat]
+      properties:
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        step_order:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        stay_minutes:
+          type: integer
+          minimum: 0
+          maximum: 65535
+          nullable: true
+        transport_note:
+          type: string
+          maxLength: 500
+          nullable: true
+        spot_name:
+          type: string
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+    ExploreRouteDetail:
+      type: object
+      required: [route_id, route_name, region_id, est_days, est_cost, description, total_distance_km, stops]
+      properties:
+        route_id:
+          type: integer
+          format: int64
+          minimum: 1
+        route_name:
+          type: string
+          maxLength: 220
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        est_days:
+          type: number
+          nullable: true
+        est_cost:
+          type: number
+          minimum: 0
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        total_distance_km:
+          type: number
+          minimum: 0
+          description: fn_calc_route_distance_km 的结果，单位公里。少于两站为 0，两站及以上有缺失坐标时为 null。
+          nullable: true
+        stops:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExploreRouteStop'
+    SubmitRoute:
+      type: object
+      required: [route_name, region_id, stops]
+      properties:
+        route_name:
+          type: string
+          minLength: 1
+          maxLength: 220
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        est_days:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+        est_cost:
+          type: number
+          minimum: 0
+        description:
+          type: string
+        stops:
+          type: array
+          items:
+            $ref: '#/components/schemas/RouteStopInput'
+          minItems: 1
+    RouteComparison:
+      type: object
+      required: [route_id, route_name, total_distance_km, spot_count, est_cost, avg_checkin_count, local_avg_budget]
+      properties:
+        route_id:
+          type: integer
+          format: int64
+          minimum: 1
+        route_name:
+          type: string
+        total_distance_km:
+          type: number
+          minimum: 0
+          description: fn_calc_route_distance_km 的结果，单位公里。少于两站为 0，两站及以上有缺失坐标时为 null。
+          nullable: true
+        spot_count:
+          type: integer
+          minimum: 0
+        est_cost:
+          type: number
+          minimum: 0
+          nullable: true
+        avg_checkin_count:
+          type: number
+          minimum: 0
+          nullable: true
+        local_avg_budget:
+          type: number
+          minimum: 0
+          nullable: true
+    RegionComparison:
+      type: object
+      required: [region_id, region_name, spot_count, leaf_region_count, spot_density, checkin_count, order_count, avg_budget]
+      properties:
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        region_name:
+          type: string
+        spot_count:
+          type: integer
+          minimum: 0
+        leaf_region_count:
+          type: integer
+          minimum: 1
+        spot_density:
+          type: number
+          minimum: 0
+        checkin_count:
+          type: integer
+          minimum: 0
+        order_count:
+          type: integer
+          minimum: 0
+        avg_budget:
+          type: number
+          minimum: 0
+          nullable: true
+    ImportItem:
+      type: object
+      required: [position, label, message]
+      properties:
+        position:
+          type: integer
+          minimum: 1
+        label:
+          type: string
+        message:
+          type: string
+      description: 工作表从第 2 行起，XML 按 route 从 1 编号。label 为地标或路线名，message 为该项结果。
+    ImportResult:
+      type: object
+      required: [success_count, failed_count, succeeded, failed]
+      properties:
+        success_count:
+          type: integer
+          minimum: 0
+        failed_count:
+          type: integer
+          minimum: 0
+        succeeded:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportItem'
+        failed:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportItem'
+      description: 计数对应工作表非空数据行/XML 路线元素。整份文件按一个事务处理。
+    SubmitSpot:
+      type: object
+      required: [spot_name, region_id]
+      properties:
+        spot_name:
+          type: string
+          minLength: 1
+          maxLength: 240
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          maxLength: 500
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        open_hours:
+          type: string
+          maxLength: 255
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        camera_guide:
+          type: string
+        source_url:
+          type: string
+          maxLength: 1024
+    CheckinByPath:
+      type: object
+      required: [ws_id, shoot_date, real_photo_url]
+      properties:
+        ws_id:
+          type: integer
+          format: int64
+          minimum: 1
+        shoot_date:
+          type: string
+          format: date
+        comment:
+          type: string
+        real_photo_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/
+    CheckinByUpload:
+      type: object
+      required: [ws_id, shoot_date, file]
+      properties:
+        ws_id:
+          type: integer
+          format: int64
+          minimum: 1
+        shoot_date:
+          type: string
+          format: date
+        comment:
+          type: string
+        file:
+          type: string
+          format: binary
+    PublicPhotographer:
+      type: object
+      properties:
+        photographer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        nickname:
+          type: string
+          maxLength: 120
+        base_region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        base_price:
+          type: number
+          minimum: 0
+        style_tags:
+          type: string
+          maxLength: 255
+          nullable: true
+        portfolio_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        rating_avg:
+          type: number
+          minimum: 1
+          maximum: 5
+      additionalProperties: false
+      required: [photographer_id, nickname, base_region_id, base_price, style_tags, portfolio_url, rating_avg]
+    DispatchCandidate:
+      type: object
+      properties:
+        photographer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        nickname:
+          type: string
+          maxLength: 120
+        base_region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        base_price:
+          type: number
+          minimum: 0
+        style_tags:
+          type: string
+          maxLength: 255
+          nullable: true
+        portfolio_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        rating_avg:
+          type: number
+          minimum: 1
+          maximum: 5
+        is_conflicted:
+          type: boolean
+      additionalProperties: false
+      required: [photographer_id, nickname, base_region_id, base_price, style_tags, portfolio_url, rating_avg, is_conflicted]
+    DispatchTask:
+      type: object
+      properties:
+        task_id:
+          type: integer
+          format: int64
+          minimum: 1
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        photographer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        task_status:
+          $ref: '#/components/schemas/TaskStatus'
+        delivery_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        customer_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+        dispatched_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+      required: [task_id, order_id, photographer_id, task_status, delivery_url, customer_rating, dispatched_at, completed_at]
+    BookingOrder:
+      type: object
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        customer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+          maxLength: 240
+        shoot_start_time:
+          type: string
+          format: date-time
+        shoot_end_time:
+          type: string
+          format: date-time
+        budget:
+          type: number
+          minimum: 0
+        requirements:
+          type: string
+          nullable: true
+        order_status:
+          $ref: '#/components/schemas/OrderStatus'
+        auditor_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        task:
+          oneOf:
+            - $ref: '#/components/schemas/DispatchTask'
+            - type: object
+              nullable: true
+              enum: [null]
+      additionalProperties: false
+      required: [order_id, customer_id, spot_id, spot_name, shoot_start_time, shoot_end_time, budget, requirements, order_status,
+        auditor_id, created_at, task]
+    PhotographerTaskDetail:
+      type: object
+      properties:
+        task_id:
+          type: integer
+          format: int64
+          minimum: 1
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        photographer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        task_status:
+          $ref: '#/components/schemas/TaskStatus'
+        delivery_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        customer_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          nullable: true
+        dispatched_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+          maxLength: 240
+        shoot_start_time:
+          type: string
+          format: date-time
+        shoot_end_time:
+          type: string
+          format: date-time
+        budget:
+          type: number
+          minimum: 0
+        requirements:
+          type: string
+          nullable: true
+        order_status:
+          $ref: '#/components/schemas/OrderStatus'
+      additionalProperties: false
+      required: [task_id, order_id, photographer_id, task_status, delivery_url, customer_rating, dispatched_at, completed_at,
+        spot_id, spot_name, shoot_start_time, shoot_end_time, budget, requirements, order_status]
+    DispatchReceipt:
+      type: object
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        order_status:
+          $ref: '#/components/schemas/OrderStatus'
+        task_id:
+          type: integer
+          format: int64
+          minimum: 1
+        task_status:
+          $ref: '#/components/schemas/TaskStatus'
+      additionalProperties: false
+      required: [order_id, order_status, task_id, task_status]
+    BookingStatusResult:
+      type: object
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        order_status:
+          $ref: '#/components/schemas/OrderStatus'
+      additionalProperties: false
+      required: [order_id, order_status]
+    DeliveryReceipt:
+      type: object
+      properties:
+        task_id:
+          type: integer
+          format: int64
+          minimum: 1
+        task_status:
+          $ref: '#/components/schemas/TaskStatus'
+        delivery_url:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+      required: [task_id, task_status, delivery_url]
+    BookingCreate:
+      type: object
+      properties:
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        shoot_start_time:
+          type: string
+          format: date-time
+        shoot_end_time:
+          type: string
+          format: date-time
+        budget:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 99999999.99
+          multipleOf: 0.01
+        requirements:
+          type: string
+          nullable: true
+      additionalProperties: false
+      required: [spot_id, shoot_start_time, shoot_end_time, budget]
+    AcceptanceReceipt:
+      type: object
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        order_status:
+          $ref: '#/components/schemas/OrderStatus'
+        task_id:
+          type: integer
+          format: int64
+          minimum: 1
+        task_status:
+          $ref: '#/components/schemas/TaskStatus'
+        customer_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        rating_avg:
+          type: number
+          minimum: 1
+          maximum: 5
+      additionalProperties: false
+      required: [order_id, order_status, task_id, task_status, customer_rating, rating_avg]
+    AcceptanceInput:
+      type: object
+      properties:
+        customer_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+      additionalProperties: false
+      required: [customer_rating]
+    StartShootInput:
+      type: object
+      properties:
+        task_status:
+          type: string
+          enum: [SHOOTING]
+      additionalProperties: false
+      required: [task_status]
+    DeliverPathInput:
+      type: object
+      properties:
+        delivery_url:
+          type: string
+          maxLength: 1024
+          pattern: ^/media/.+
+          minLength: 8
+      additionalProperties: false
+      required: [delivery_url]
+    DeliverFileInput:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+      additionalProperties: false
+      required: [file]
+    ReviewDecision:
+      oneOf:
+        - type: object
+          properties:
+            decision:
+              type: string
+              enum: [APPROVED]
+            reason:
+              type: string
+          additionalProperties: false
+          required: [decision]
+        - type: object
+          properties:
+            decision:
+              type: string
+              enum: [REJECTED]
+            reason:
+              type: string
+              minLength: 1
+          additionalProperties: false
+          required: [decision, reason]
+    DispatchInput:
+      type: object
+      properties:
+        photographer_id:
+          type: integer
+          format: int64
+          minimum: 1
+      additionalProperties: false
+      required: [photographer_id]
+    AdminWorkWrite:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 220
+          minLength: 1
+        original_title:
+          type: string
+          maxLength: 220
+          nullable: true
+        work_type:
+          $ref: '#/components/schemas/WorkType'
+        external_bgm_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        studio_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        director:
+          type: string
+          maxLength: 255
+          nullable: true
+        release_date:
+          type: string
+          format: date
+          nullable: true
+        cover_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        trailer_video_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        ost_audio_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        synopsis:
+          type: string
+          nullable: true
+      additionalProperties: false
+      required: [title, work_type]
+    AdminWorkRecord:
+      type: object
+      properties:
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+          maxLength: 220
+          minLength: 1
+        original_title:
+          type: string
+          maxLength: 220
+          nullable: true
+        work_type:
+          $ref: '#/components/schemas/WorkType'
+        external_bgm_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        studio_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        director:
+          type: string
+          maxLength: 255
+          nullable: true
+        release_date:
+          type: string
+          format: date
+          nullable: true
+        cover_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        trailer_video_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        ost_audio_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        synopsis:
+          type: string
+          nullable: true
+        heat_score:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required: [work_id, title, original_title, work_type, external_bgm_id, studio_id, director, release_date, cover_url,
+        trailer_video_url, ost_audio_url, synopsis, heat_score, created_at]
+    AdminSpotWrite:
+      type: object
+      properties:
+        spot_name:
+          type: string
+          maxLength: 240
+          minLength: 1
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          maxLength: 500
+          nullable: true
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        open_hours:
+          type: string
+          maxLength: 255
+          nullable: true
+        cover_img_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+      additionalProperties: false
+      required: [spot_name, region_id]
+    AdminSpotRecord:
+      type: object
+      properties:
+        spot_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+          maxLength: 240
+          minLength: 1
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          maxLength: 500
+          nullable: true
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        open_hours:
+          type: string
+          maxLength: 255
+          nullable: true
+        cover_img_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        checkin_count:
+          type: integer
+          minimum: 0
+        audit_status:
+          $ref: '#/components/schemas/AuditStatus'
+        submitter_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required: [spot_id, spot_name, region_id, address, lng, lat, open_hours, cover_img_url, checkin_count, audit_status,
+        submitter_id, created_at]
+    AdminCheckinEvidence:
+      type: object
+      properties:
+        checkin_id:
+          type: integer
+          format: int64
+          minimum: 1
+        ws_id:
+          type: integer
+          format: int64
+          minimum: 1
+        spot_name:
+          type: string
+          maxLength: 240
+          minLength: 1
+        anime_frame_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        real_photo_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        shoot_date:
+          type: string
+          format: date
+        comment:
+          type: string
+          nullable: true
+        user_id:
+          type: integer
+          format: int64
+          minimum: 1
+      additionalProperties: false
+      required: [checkin_id, ws_id, spot_name, anime_frame_url, real_photo_url, shoot_date, comment, user_id]
+    AdminRouteEvidence:
+      type: object
+      properties:
+        route_id:
+          type: integer
+          format: int64
+          minimum: 1
+        route_name:
+          type: string
+          maxLength: 220
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        creator_id:
+          type: integer
+          format: int64
+          minimum: 1
+        est_days:
+          type: number
+          minimum: 0
+          nullable: true
+        est_cost:
+          type: number
+          minimum: 0
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        stops:
+          type: array
+          items:
+            type: object
+            properties:
+              spot_id:
+                type: integer
+                format: int64
+                minimum: 1
+              spot_name:
+                type: string
+                maxLength: 240
+                minLength: 1
+              step_order:
+                type: integer
+                minimum: 1
+            additionalProperties: false
+            required: [spot_id, spot_name, step_order]
+      additionalProperties: false
+      required: [route_id, route_name, region_id, creator_id, est_days, est_cost, description, stops]
+    AdminVerificationEvidence:
+      type: object
+      properties:
+        photographer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        user_id:
+          type: integer
+          format: int64
+          minimum: 1
+        real_name:
+          type: string
+          maxLength: 120
+        id_card_no:
+          type: string
+          maxLength: 48
+          nullable: true
+        base_region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        base_price:
+          type: number
+          minimum: 0
+        portfolio_url:
+          type: string
+          maxLength: 1024
+          nullable: true
+        style_tags:
+          type: string
+          maxLength: 255
+          nullable: true
+      additionalProperties: false
+      required: [photographer_id, user_id, real_name, id_card_no, base_region_id, base_price, portfolio_url, style_tags]
+    AdminQueueItem:
+      oneOf:
+        - type: object
+          properties:
+            entity_type:
+              type: string
+              enum: [spots]
+            entity_id:
+              type: integer
+              format: int64
+              minimum: 1
+            created_at:
+              type: string
+              format: date-time
+            detail:
+              $ref: '#/components/schemas/AdminSpotRecord'
+          additionalProperties: false
+          required: [entity_type, entity_id, created_at, detail]
+        - type: object
+          properties:
+            entity_type:
+              type: string
+              enum: [checkins]
+            entity_id:
+              type: integer
+              format: int64
+              minimum: 1
+            created_at:
+              type: string
+              format: date-time
+            detail:
+              $ref: '#/components/schemas/AdminCheckinEvidence'
+          additionalProperties: false
+          required: [entity_type, entity_id, created_at, detail]
+        - type: object
+          properties:
+            entity_type:
+              type: string
+              enum: [routes]
+            entity_id:
+              type: integer
+              format: int64
+              minimum: 1
+            created_at:
+              type: string
+              format: date-time
+            detail:
+              $ref: '#/components/schemas/AdminRouteEvidence'
+          additionalProperties: false
+          required: [entity_type, entity_id, created_at, detail]
+        - type: object
+          properties:
+            entity_type:
+              type: string
+              enum: [photographers]
+            entity_id:
+              type: integer
+              format: int64
+              minimum: 1
+            created_at:
+              type: string
+              format: date-time
+            detail:
+              $ref: '#/components/schemas/AdminVerificationEvidence'
+          additionalProperties: false
+          required: [entity_type, entity_id, created_at, detail]
+    AdminReviewResult:
+      type: object
+      properties:
+        entity_type:
+          type: string
+          enum: [spots, checkins, routes, photographers]
+        entity_id:
+          type: integer
+          format: int64
+          minimum: 1
+        decision:
+          type: string
+          enum: [APPROVED, REJECTED]
+      additionalProperties: false
+      required: [entity_type, entity_id, decision]
+    CrawlSummary:
+      type: object
+      properties:
+        subject_id:
+          type: integer
+          format: int64
+          minimum: 1
+        work_id:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+          maxLength: 220
+          minLength: 1
+        new_spot_count:
+          type: integer
+          minimum: 0
+        new_scene_count:
+          type: integer
+          minimum: 0
+        elapsed_ms:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required: [subject_id, work_id, title, new_spot_count, new_scene_count, elapsed_ms]
+    BangumiCrawlInput:
+      type: object
+      properties:
+        subject_id:
+          type: integer
+          format: int64
+          minimum: 1
+        download_images:
+          type: boolean
+          default: true
+      additionalProperties: false
+      required: [subject_id]
+    RegionOption:
+      type: object
+      properties:
+        region_id:
+          type: integer
+          format: int64
+          minimum: 1
+        parent_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        region_code:
+          type: string
+          maxLength: 40
+        region_name:
+          type: string
+          maxLength: 160
+        level:
+          type: integer
+          minimum: 1
+          maximum: 4
+        center_lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        center_lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        has_children:
+          type: boolean
+      additionalProperties: false
+      required: [region_id, parent_id, region_code, region_name, level, center_lng, center_lat, has_children]
+    AnalyticsTrendMonth:
+      type: object
+      properties:
+        month:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+        order_count:
+          type: integer
+          minimum: 0
+        total_revenue:
+          type: number
+          minimum: 0
+      additionalProperties: false
+      required: [month, order_count, total_revenue]
+    AnalyticsOverview:
+      type: object
+      properties:
+        work_count:
+          type: integer
+          minimum: 0
+        spot_count:
+          type: integer
+          minimum: 0
+        pending_count:
+          type: integer
+          minimum: 0
+        order_count:
+          type: integer
+          minimum: 0
+        total_revenue:
+          type: number
+          minimum: 0
+        monthly_trend:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsTrendMonth'
+          minItems: 12
+          maxItems: 12
+        price_distribution:
+          type: array
+          items:
+            type: object
+            properties:
+              price_band:
+                type: string
+                enum: [<300, 300-599.99, 600-999.99, '>=1000']
+              order_count:
+                type: integer
+                minimum: 0
+            additionalProperties: false
+            required: [price_band, order_count]
+          minItems: 4
+          maxItems: 4
+        work_type_distribution:
+          type: array
+          items:
+            type: object
+            properties:
+              work_type:
+                $ref: '#/components/schemas/WorkType'
+              work_count:
+                type: integer
+                minimum: 0
+            additionalProperties: false
+            required: [work_type, work_count]
+          minItems: 3
+          maxItems: 3
+      additionalProperties: false
+      required: [work_count, spot_count, pending_count, order_count, total_revenue, monthly_trend, price_distribution, work_type_distribution]
+    AnalyticsDrilldown:
+      type: object
+      properties:
+        breadcrumb:
+          type: array
+          items:
+            type: object
+            properties:
+              region_id:
+                type: integer
+                format: int64
+                minimum: 1
+              region_name:
+                type: string
+                maxLength: 160
+              level:
+                type: integer
+                minimum: 1
+                maximum: 4
+            additionalProperties: false
+            required: [region_id, region_name, level]
+        items:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    enum: [region]
+                  region_id:
+                    type: integer
+                    format: int64
+                    minimum: 1
+                  region_name:
+                    type: string
+                    maxLength: 160
+                  level:
+                    type: integer
+                    minimum: 1
+                    maximum: 4
+                  spot_count:
+                    type: integer
+                    minimum: 0
+                  checkin_count:
+                    type: integer
+                    minimum: 0
+                  order_count:
+                    type: integer
+                    minimum: 0
+                  total_revenue:
+                    type: number
+                    minimum: 0
+                additionalProperties: false
+                required: [kind, region_id, region_name, level, spot_count, checkin_count, order_count, total_revenue]
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    enum: [spot]
+                  spot_id:
+                    type: integer
+                    format: int64
+                    minimum: 1
+                  spot_name:
+                    type: string
+                    maxLength: 240
+                    minLength: 1
+                  spot_count:
+                    type: integer
+                    minimum: 0
+                  checkin_count:
+                    type: integer
+                    minimum: 0
+                  order_count:
+                    type: integer
+                    minimum: 0
+                  total_revenue:
+                    type: number
+                    minimum: 0
+                additionalProperties: false
+                required: [kind, spot_id, spot_name, spot_count, checkin_count, order_count, total_revenue]
+      additionalProperties: false
+      required: [breadcrumb, items]
+    AnalyticsAssociations:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              kind:
+                type: string
+                enum: [studio, work, city]
+            additionalProperties: false
+            required: [id, name, kind]
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                type: string
+              target:
+                type: string
+              value:
+                type: number
+                minimum: 0
+            additionalProperties: false
+            required: [source, target, value]
+        ranking:
+          type: array
+          items:
+            type: object
+            properties:
+              studio_id:
+                type: integer
+                format: int64
+                minimum: 1
+                nullable: true
+              studio_name:
+                type: string
+                maxLength: 200
+              work_id:
+                type: integer
+                format: int64
+                minimum: 1
+                nullable: true
+              title:
+                type: string
+                maxLength: 220
+                minLength: 1
+              region_id:
+                type: integer
+                format: int64
+                minimum: 1
+                nullable: true
+              region_name:
+                type: string
+                maxLength: 160
+              attributed_orders:
+                type: number
+                minimum: 0
+              total_revenue:
+                type: number
+                minimum: 0
+            additionalProperties: false
+            required: [studio_id, studio_name, work_id, title, region_id, region_name, attributed_orders, total_revenue]
+      additionalProperties: false
+      required: [nodes, links, ranking]
+    AuditRoleDescription:
+      type: object
+      properties:
+        role_id:
+          type: integer
+          format: int64
+          minimum: 1
+        role_name:
+          $ref: '#/components/schemas/RoleCode'
+        permissions_desc:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+      required: [role_id, role_name, permissions_desc]
+    AuditLogRecord:
+      type: object
+      properties:
+        log_id:
+          type: integer
+          format: int64
+          minimum: 1
+        user_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        action_type:
+          $ref: '#/components/schemas/ActionType'
+        target_table:
+          type: string
+          maxLength: 64
+        record_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+        old_data_json:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: 数据库保存的完整 JSON 对象，缺省快照为 null。
+        new_data_json:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: 数据库保存的完整 JSON 对象，缺省快照为 null。
+        client_ip:
+          type: string
+          maxLength: 45
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required: [log_id, user_id, action_type, target_table, record_id, old_data_json, new_data_json, client_ip, created_at]
+    AuditStatistics:
+      type: object
+      properties:
+        action_distribution:
+          type: array
+          items:
+            type: object
+            properties:
+              action_type:
+                $ref: '#/components/schemas/ActionType'
+              log_count:
+                type: integer
+                minimum: 0
+            additionalProperties: false
+            required: [action_type, log_count]
+          minItems: 6
+          maxItems: 6
+        hourly_activity:
+          type: array
+          items:
+            type: object
+            properties:
+              hour:
+                type: integer
+                minimum: 0
+                maximum: 23
+              log_count:
+                type: integer
+                minimum: 0
+            additionalProperties: false
+            required: [hour, log_count]
+          minItems: 24
+          maxItems: 24
+        top_users:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id:
+                type: integer
+                format: int64
+                minimum: 1
+              log_count:
+                type: integer
+                minimum: 0
+            additionalProperties: false
+            required: [user_id, log_count]
+          maxItems: 10
+        anomaly_count:
+          type: integer
+          minimum: 0
+        recent_anomalies:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogRecord'
+          maxItems: 20
+      additionalProperties: false
+      required: [action_distribution, hourly_activity, top_users, anomaly_count, recent_anomalies]
