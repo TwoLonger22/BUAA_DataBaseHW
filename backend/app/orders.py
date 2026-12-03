@@ -11,7 +11,8 @@ def page_query(ctx, params, query, args, sort):
 
 
 def list_photographers(ctx, params, body):
-    query = "SELECT * FROM v_public_photographers"
+    query = """SELECT p.*, r.region_name AS base_region_name
+               FROM v_public_photographers p JOIN regions r ON r.region_id=p.base_region_id"""
     args = ()
     if params.get("base_region_id") is not None:
         query += " WHERE base_region_id=%s"
@@ -135,10 +136,12 @@ def dispatch_candidates(ctx, params, body):
         fail(40400)
     if order["order_status"] != "APPROVED_WAIT_DISPATCH":
         fail(40003)
-    query = """SELECT * FROM (SELECT p.*, EXISTS (
+    overlap = """t.task_status<>'CANCELLED'
+                 AND booked.shoot_start_time < %s AND %s < booked.shoot_end_time"""
+    window = (order["shoot_end_time"], order["shoot_start_time"])
+    query = f"""SELECT * FROM (SELECT p.*, EXISTS (
         SELECT 1 FROM dispatch_tasks t JOIN photo_orders booked ON t.order_id=booked.order_id
-        WHERE t.photographer_id=p.photographer_id AND t.task_status<>'CANCELLED'
-        AND booked.shoot_start_time < %s AND %s < booked.shoot_end_time
+        WHERE t.photographer_id=p.photographer_id AND {overlap}
     ) AS is_conflicted FROM v_public_photographers p WHERE p.base_region_id=(
         WITH RECURSIVE parents AS (
             SELECT region_id,parent_id,level FROM regions WHERE region_id=%s
@@ -151,11 +154,22 @@ def dispatch_candidates(ctx, params, body):
         ctx,
         params,
         query,
-        (order["shoot_end_time"], order["shoot_start_time"], order["region_id"]),
+        (*window, order["region_id"]),
         "rating_avg DESC,photographer_id",
     )
+    conflicts = {row["photographer_id"]: [] for row in page["items"] if row["is_conflicted"]}
+    if conflicts:
+        for booked in ctx.all(
+            f"""SELECT t.photographer_id,booked.shoot_start_time,booked.shoot_end_time
+                FROM dispatch_tasks t JOIN photo_orders booked USING(order_id)
+                WHERE t.photographer_id IN %s AND {overlap}
+                ORDER BY t.photographer_id,booked.shoot_start_time,booked.shoot_end_time""",
+            (tuple(conflicts), *window),
+        ):
+            conflicts[booked.pop("photographer_id")].append(booked)
     for row in page["items"]:
         row["is_conflicted"] = bool(row["is_conflicted"])
+        row["conflict_windows"] = conflicts.get(row["photographer_id"], [])
     return page
 
 

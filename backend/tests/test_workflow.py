@@ -71,9 +71,15 @@ def test_dispatch_and_delivery(client, headers, db):
     rows = success(
         client.get(candidates, headers=admin, params={"include_conflicted": "true", "page_size": 100})
     )["items"]
-    assert next(row for row in rows if row["photographer_id"] == pid)["is_conflicted"] is True
+    busy = next(row for row in rows if row["photographer_id"] == pid)
+    assert busy["is_conflicted"] is True
+    assert busy["conflict_windows"] == [{
+        "shoot_start_time": "2093-03-01T09:00:00+08:00",
+        "shoot_end_time": "2093-03-01T10:00:00+08:00",
+    }]
     free = success(client.get(candidates, headers=admin, params={"page_size": 100}))["items"]
     assert pid not in {row["photographer_id"] for row in free}
+    assert all(row["conflict_windows"] == [] for row in free)
     rejection = dispatch(overlap, pid)
     assert (rejection.status_code, rejection.json()["code"]) == (409, 40001)
     assert one(db, "SELECT task_id FROM dispatch_tasks WHERE order_id=%s", (overlap,)) is None

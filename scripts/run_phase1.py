@@ -146,6 +146,7 @@ def main():
     run_script("03_build_cn_samples_and_import.py")
     run_script("04_prepare_featured_media.py")
     run_script("05_generate_mock_business_data.py")
+    run_script("06_balance_cn_bookings.py")
     verify()
 
 

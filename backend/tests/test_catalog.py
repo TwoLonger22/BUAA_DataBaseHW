@@ -48,7 +48,7 @@ def test_catalog_search_and_map(client, headers):
     assert recommendations["works"] and recommendations["spots"]
 
 
-def test_compare_and_submit(client, headers):
+def test_compare_and_submit(client, headers, db):
     saved = ok(client.get(API + "/routes", params={"page_size": 3}))["items"]
     assert len(saved) == 3
     ids = [r["route_id"] for r in saved]
@@ -62,6 +62,32 @@ def test_compare_and_submit(client, headers):
     assert [r["region_id"] for r in regions] == region_ids
     for region in regions:
         assert region["spot_count"] > 0 and region["leaf_region_count"] > 0
+    # Compute the numerator and denominator from the individual rated tasks.
+    with db.cursor() as cur:
+        cur.execute("""SELECT t.customer_rating, o.spot_id, s.region_id
+                       FROM dispatch_tasks t JOIN photo_orders o USING(order_id) JOIN spots s USING(spot_id)
+                       WHERE t.task_status='ACCEPTED' AND t.customer_rating IS NOT NULL""")
+        scored = cur.fetchall()
+        cur.execute("SELECT region_id,parent_id FROM regions")
+        parents = {r["region_id"]: r["parent_id"] for r in cur.fetchall()}
+
+    def country(region_id):
+        while parents[region_id] is not None:
+            region_id = parents[region_id]
+        return region_id
+
+    def check_rate(actual, rows):
+        ratings = [r["customer_rating"] for r in rows]
+        if ratings:
+            assert abs(actual - 100 * sum(r >= 4 for r in ratings) / len(ratings)) <= 0.00501
+        else:
+            assert actual is None
+
+    stops = {s["spot_id"] for s in route["stops"]}
+    check_rate(comparison[0]["positive_rating_rate"], (r for r in scored if r["spot_id"] in stops))
+    for summary in regions:
+        check_rate(summary["positive_rating_rate"],
+                   (r for r in scored if country(r["region_id"]) == summary["region_id"]))
     submitted = ok(
         client.post(
             API + "/routes",

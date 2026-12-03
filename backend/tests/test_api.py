@@ -57,7 +57,8 @@ def test_login_registration_roles(client, headers, db):
         == 200
     )
     public = client.get(API + "/photographers").json()["data"]["items"]
-    assert public and all(not ({"id_card_no", "phone", "real_name", "email"} & set(row)) for row in public)
+    assert public and all(row["base_region_name"] for row in public)
+    assert all(not ({"id_card_no", "phone", "real_name", "email"} & set(row)) for row in public)
     form = {
         "role_name": "tourist",
         "username": "phase3_test_guest",
@@ -136,6 +137,15 @@ def test_stats_drilldown_and_associations(client, headers):
         )
         < 1
     )
+
+    visits = validated(client.get(API + "/analytics/associations", headers=h,
+                                 params={"metric": "checkins"}), "AnalyticsAssociations")
+    total_visits = sum(r["checkin_count"] for r in root["items"])
+    assert total_visits > 0
+    for kind in ("studio:", "work:"):
+        assert sum(edge["value"] for edge in visits["links"] if edge["source"].startswith(kind)) == total_visits
+    counts = [r["checkin_count"] for r in visits["ranking"]]
+    assert counts == sorted(counts, reverse=True)
 
 
 def test_reports(client, headers):

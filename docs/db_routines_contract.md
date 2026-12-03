@@ -154,5 +154,5 @@ WHERE o.order_status IN ('DISPATCHED', 'COMPLETED');
 - 钻取从 `parent_id IS NULL` 的各国开始。选择某节点后，以其直接子区为各分组的根，沿 `child.parent_id = parent.region_id` 向下展开，汇总每棵子树。直接挂在选中节点上的地标逐个返回，与子区并列；到叶节点时只返回该级直属地标。无数据的地区计数与收入补零。按当前筛选条件，上一级数字可由下一级行相加还原。
 - 地标数以 `spot_id` 去重，打卡热度取对应 `checkin_count` 的和。订单按 `photo_orders.spot_id` 归属地标，单量按订单计数；预算营收及当地旅拍均价限 `DISPATCHED`、`COMPLETED`。无符合条件的订单时，均价为空。先将订单按地标聚合，再连接地标热度，避免同一地标的多笔订单放大打卡数。
 - 区域对比的取景地密度取子树内地标数除以该子树末级行政单元数（子树中无子节点的行政区数量，可含根自身），单位为处/末级行政单元。近 12 个月的订单和收入按拍摄开始时间归月，缺月补零。
-- 制作公司与城市的关联路径从订单走 `photo_orders.spot_id → spots.spot_id`，作品侧走 `work_spots.work_id → works.studio_id → studios.studio_id`，地理侧从 `spots.region_id` 向上追溯城市。先取该地标的不同作品，再在这些作品间均分每单的归因单量与营收，同作品在一处多次出镜只占一份。无关联作品、无制作公司或未定位城市时分别归入“未关联作品”“未知制作公司”“未定位城市”。桑基图按“制作公司 → 作品 → 城市”绘制，两段边的数值均为分摊营收。分摊后汇总，展示时再舍入。
+- 制作公司与城市的关联路径从订单走 `photo_orders.spot_id → spots.spot_id`，作品侧走 `work_spots.work_id → works.studio_id → studios.studio_id`，地理侧从 `spots.region_id` 向上追溯城市。先取该地标的不同作品，再在这些作品间均分每单的归因单量与营收，同作品在一处多次出镜只占一份。无关联作品、无制作公司或未定位城市时分别归入“未关联作品”“未知制作公司”“未定位城市”。桑基图按“制作公司 → 作品 → 城市”绘制，默认按分摊营收展示，分摊后汇总并舍入。切换打卡指标时，以过审打卡所选分镜的作品及地标归属公司和城市，一次打卡只计一次，按实拍日期筛选。
 - 异常操作按业务时钟取 `HOUR(created_at) BETWEEN 2 AND 4 AND action_type IN ('UPDATE','DELETE')`，覆盖 02:00 至 04:59:59。日志查询保留 `old_data_json` 和 `new_data_json` 的原始结构，日报由审计聚合视图给出。

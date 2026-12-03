@@ -14,6 +14,7 @@ GRANT SELECT (checkin_id, user_id, ws_id, real_photo_url, shoot_date, comment, l
     ON seichi_db.checkins TO 'seichi_catalog';
 GRANT SELECT (order_id, customer_id, spot_id, budget, order_status)
     ON seichi_db.photo_orders TO 'seichi_catalog';
+GRANT SELECT (order_id, task_status, customer_rating) ON seichi_db.dispatch_tasks TO 'seichi_catalog';
 GRANT EXECUTE ON FUNCTION seichi_db.fn_calc_route_distance_km TO 'seichi_catalog';
 
 GRANT SELECT ON seichi_db.roles TO 'seichi_auth';
@@ -64,10 +65,10 @@ GRANT SELECT ON seichi_db.audit_logs TO 'seichi_audit';
 GRANT SELECT ON seichi_db.regions TO 'seichi_audit';
 GRANT SELECT ON seichi_db.works TO 'seichi_audit';
 GRANT SELECT ON seichi_db.spots TO 'seichi_audit';
-GRANT SELECT (spot_id, work_id) ON seichi_db.work_spots TO 'seichi_audit';
+GRANT SELECT (ws_id, spot_id, work_id) ON seichi_db.work_spots TO 'seichi_audit';
 GRANT SELECT (studio_id, studio_name) ON seichi_db.studios TO 'seichi_audit';
 GRANT SELECT (order_id, spot_id, order_status, shoot_start_time, budget) ON seichi_db.photo_orders TO 'seichi_audit';
-GRANT SELECT (checkin_id, audit_status) ON seichi_db.checkins TO 'seichi_audit';
+GRANT SELECT (checkin_id, ws_id, shoot_date, audit_status) ON seichi_db.checkins TO 'seichi_audit';
 GRANT SELECT (route_id, audit_status) ON seichi_db.routes TO 'seichi_audit';
 GRANT SELECT (photographer_id, verify_status) ON seichi_db.photographers TO 'seichi_audit';
 GRANT EXECUTE ON FUNCTION seichi_db.fn_region_total_revenue TO 'seichi_audit';

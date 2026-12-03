@@ -14,16 +14,16 @@ BANDS = ("<300", "300-599.99", "600-999.99", ">=1000")
 BAND_SQL = "CASE WHEN budget<300 THEN 0 WHEN budget<600 THEN 1 WHEN budget<1000 THEN 2 ELSE 3 END"
 
 
-def date_range(params):
+def date_range(params, column="shoot_start_time"):
     start, end = params.get("start_date"), params.get("end_date")
     if start and end and start > end:
         fail(40000, "结束日期须不早于开始日期。")
     conditions, args = [], []
     if start:
-        conditions.append("shoot_start_time >= %s")
+        conditions.append(f"{column} >= %s")
         args.append(start)
     if end:
-        conditions.append("shoot_start_time < DATE_ADD(%s, INTERVAL 1 DAY)")
+        conditions.append(f"{column} < DATE_ADD(%s, INTERVAL 1 DAY)")
         args.append(end)
     return (" WHERE " + " AND ".join(conditions) if conditions else ""), tuple(args)
 
@@ -125,22 +125,33 @@ def drilldown(ctx, params, body):
 def associations(ctx, params, body):
     where, args = date_range(params)
     where += (" AND " if where else " WHERE ") + "order_status IN ('DISPATCHED','COMPLETED')"
+    checkin_where, checkin_args = date_range(params, "c.shoot_date")
+    checkin_where += (" AND " if checkin_where else " WHERE ") + "c.audit_status='APPROVED'"
+    metric = "checkin_count" if params.get("metric") == "checkins" else "total_revenue"
     rows = ctx.all(
         f"""WITH RECURSIVE cities(city_id,region_id) AS (
         SELECT region_id,region_id FROM regions WHERE level=3 UNION ALL
         SELECT c.city_id,r.region_id FROM cities c JOIN regions r ON r.parent_id=c.region_id),
         films AS (SELECT DISTINCT spot_id,work_id FROM work_spots),
         weights AS (SELECT spot_id,work_id,COUNT(*) OVER (PARTITION BY spot_id) AS n FROM films),
-        booked AS (SELECT spot_id,COUNT(*) AS n,SUM(budget) AS revenue FROM photo_orders{where} GROUP BY spot_id)
+        booked AS (SELECT spot_id,COUNT(*) AS n,SUM(budget) AS revenue FROM photo_orders{where} GROUP BY spot_id),
+        facts AS (
+          SELECT b.spot_id,f.work_id,b.n/COALESCE(f.n,1) AS orders,
+                 b.revenue/COALESCE(f.n,1) AS revenue,0 AS checkins
+          FROM booked b LEFT JOIN weights f ON f.spot_id=b.spot_id
+          UNION ALL
+          SELECT ws.spot_id,ws.work_id,0,0,COUNT(*)
+          FROM checkins c JOIN work_spots ws ON ws.ws_id=c.ws_id{checkin_where}
+          GROUP BY ws.spot_id,ws.work_id)
         SELECT st.studio_id,COALESCE(st.studio_name,'未知制作公司') AS studio_name,
         w.work_id,COALESCE(w.title,'未关联作品') AS title,r.region_id,COALESCE(r.region_name,'未定位城市') AS region_name,
-        SUM(b.n/COALESCE(f.n,1)) AS attributed_orders,SUM(b.revenue/COALESCE(f.n,1)) AS total_revenue
-        FROM booked b JOIN spots s USING(spot_id) LEFT JOIN weights f ON f.spot_id=s.spot_id
+        SUM(f.orders) AS attributed_orders,SUM(f.revenue) AS total_revenue,SUM(f.checkins) AS checkin_count
+        FROM facts f JOIN spots s ON s.spot_id=f.spot_id
         LEFT JOIN works w ON w.work_id=f.work_id LEFT JOIN studios st ON st.studio_id=w.studio_id
         LEFT JOIN cities c ON c.region_id=s.region_id LEFT JOIN regions r ON r.region_id=c.city_id
         GROUP BY st.studio_id,st.studio_name,w.work_id,w.title,r.region_id,r.region_name
-        ORDER BY total_revenue DESC,st.studio_id,w.work_id,r.region_id""",
-        args,
+        HAVING {metric}>0 ORDER BY {metric} DESC,st.studio_id,w.work_id,r.region_id""",
+        args + checkin_args,
     )
     nodes, edges = {}, defaultdict(Decimal)
     for row in rows:
@@ -154,7 +165,7 @@ def associations(ctx, params, body):
             nodes[node] = {"id": node, "kind": kind, "name": row[label]}
             ids.append(node)
         for pair in zip(ids, ids[1:]):
-            edges[pair] += row["total_revenue"]
+            edges[pair] += row[metric]
     return {
         "nodes": list(nodes.values()),
         "links": [{"source": a, "target": b, "value": round(v, 2)} for (a, b), v in edges.items()],

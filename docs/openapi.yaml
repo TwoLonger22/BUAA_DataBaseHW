@@ -1110,7 +1110,7 @@ paths:
       tags: [Routes & Compare]
       operationId: compare_routes
       summary: 路线雷达图横向对比
-      description: 按输入顺序返回五项原值。平均热度为各站 spots.checkin_count 的算术平均；当地均价为路线主城市及其子树地标上的 DISPATCHED、COMPLETED 订单 budget 平均值，单位元。没有可取平均的样本时返回
+      description: 按输入顺序返回各项原值。好评率统计各站点已验收且有评分的旅拍任务，取其中 4–5 星的百分比。平均热度为各站 spots.checkin_count 的算术平均；当地均价为路线主城市及其子树地标上的 DISPATCHED、COMPLETED 订单 budget 平均值，单位元。没有可取平均的样本时返回
         null。
       x-roles: [anon, tourist, photographer, admin, auditor]
       security: []
@@ -1163,6 +1163,7 @@ paths:
                     est_cost: 80
                     avg_checkin_count: 12.5
                     local_avg_budget: 580
+                    positive_rating_rate: 90
                   - route_id: 2
                     route_name: 大理古镇巡礼
                     total_distance_km: 28.64
@@ -1170,6 +1171,7 @@ paths:
                     est_cost: 120
                     avg_checkin_count: 8
                     local_avg_budget: 502
+                    positive_rating_rate: 87.5
         '400':
           $ref: '#/components/responses/ValidationError'
         '404':
@@ -1184,7 +1186,7 @@ paths:
       operationId: compare_regions
       summary: 行政区域横向对比
       description: 分别沿 parent_id 汇总每个子树，按输入顺序返回。密度为过审地标数除以该子树无子节点的行政单元数（地标/末级单元，叶子自身分母为 1）。打卡量仅计过审记录。旅拍单量按该地区全部订单去重计数，均价为
-        DISPATCHED、COMPLETED 订单的平均 budget（元），无样本为 null。
+        DISPATCHED、COMPLETED 订单的平均 budget（元）。好评率为子树内已验收且有评分任务中 4–5 星所占的百分比，无样本为 null。
       x-roles: [anon, tourist, photographer, admin, auditor]
       security: []
       requestBody:
@@ -1237,6 +1239,7 @@ paths:
                     checkin_count: 55
                     order_count: 48
                     avg_budget: 580
+                    positive_rating_rate: 90
                   - region_id: 9
                     region_name: 大理白族自治州
                     spot_count: 6
@@ -1245,6 +1248,7 @@ paths:
                     checkin_count: 39
                     order_count: 24
                     avg_budget: 502
+                    positive_rating_rate: 87.5
         '400':
           $ref: '#/components/responses/ValidationError'
         '404':
@@ -1713,7 +1717,7 @@ paths:
       tags: [Orders & Dispatch]
       summary: 查询公开摄影师
       operationId: list_photographers
-      description: 从 v_public_photographers 分页读取已通过资质审核的摄影师。按 rating_avg 降序、photographer_id 升序。
+      description: 从 v_public_photographers 分页读取已通过资质审核的摄影师，常驻市名由 regions 联查。按 rating_avg 降序、photographer_id 升序。
       responses:
         '200':
           description: 操作成功
@@ -1757,6 +1761,7 @@ paths:
                     - photographer_id: 12
                       nickname: 演示摄影师
                       base_region_id: 8
+                      base_region_name: 重庆市
                       base_price: 320
                       style_tags: 街景,人像
                       portfolio_url: null
@@ -1764,6 +1769,7 @@ paths:
                     - photographer_id: 14
                       nickname: 山城旅拍
                       base_region_id: 8
+                      base_region_name: 重庆市
                       base_price: 400
                       style_tags: 街景,人像
                       portfolio_url: null
@@ -2358,7 +2364,7 @@ paths:
       summary: 筛选候选摄影师
       operationId: dispatch_candidates
       description: 限待派单订单。沿地标 parent_id 追溯 level=3，与 base_region_id 相等且 verify_status=APPROVED。无市级归属时返回空页。其他非 CANCELLED 任务所关联订单的开始
-        < 本单结束且结束 > 本单开始即冲突。默认过滤冲突；include_conflicted=true 仅放开档期条件。按 rating_avg 降序、photographer_id 升序。界面从本次返回的候选中选取 photographer_id，返回空页时无可选人。
+        < 本单结束且结束 > 本单开始即冲突。默认过滤冲突；include_conflicted=true 仅放开档期条件。conflict_windows 返回该候选所有重叠任务的真实起止时间，按开始时间升序。按 rating_avg 降序、photographer_id 升序。界面从本次返回的候选中选取 photographer_id，返回空页时无可选人。
       responses:
         '200':
           description: 操作成功
@@ -2407,6 +2413,7 @@ paths:
                       portfolio_url: null
                       rating_avg: 4.8
                       is_conflicted: false
+                      conflict_windows: []
                     - photographer_id: 14
                       nickname: 山城旅拍
                       base_region_id: 8
@@ -2415,6 +2422,7 @@ paths:
                       portfolio_url: null
                       rating_avg: 4.7
                       is_conflicted: false
+                      conflict_windows: []
                   total: 2
                   page: 1
                   page_size: 20
@@ -3276,7 +3284,7 @@ paths:
       operationId: studio_city_associations
       description: photo_orders.spot_id → spots；work_spots 去重 (spot_id,work_id) 后连接 works → studios。城市从 spots.region_id 沿
         parent_id 追溯 level=3。每单按不同作品数等分预算与单量，只纳入 DISPATCHED、COMPLETED。未标注的公司、作品或城市各归相应未知节点；无映射订单归未关联作品。节点 id 使用类型和主键（如 studio:8），未知键使用类型加
-        :unknown。links.value 为分摊营收（元），边依次连接制作公司→作品→城市；ranking 依分摊营收降序返回前十组合。
+        :unknown。metric=revenue 时 links.value 为分摊营收（元）。metric=checkins 时，按过审打卡所指分镜的作品和地标计次，日期取实拍日。两段边依次连接制作公司→作品→城市，ranking 按所选指标降序返回前十组合。
       responses:
         '200':
           description: 操作成功
@@ -3325,6 +3333,7 @@ paths:
                       region_name: 镰仓市
                       attributed_orders: 1
                       total_revenue: 320
+                      checkin_count: 5
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -3333,6 +3342,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
       x-roles: [admin, auditor]
       parameters:
+        - name: metric
+          in: query
+          schema: {type: string, enum: [revenue, checkins], default: revenue}
+          description: 桑基图边权和排行榜指标
         - name: start_date
           schema:
             type: string
@@ -4697,7 +4710,7 @@ components:
           minItems: 1
     RouteComparison:
       type: object
-      required: [route_id, route_name, total_distance_km, spot_count, est_cost, avg_checkin_count, local_avg_budget]
+      required: [route_id, route_name, total_distance_km, spot_count, est_cost, avg_checkin_count, local_avg_budget, positive_rating_rate]
       properties:
         route_id:
           type: integer
@@ -4725,9 +4738,15 @@ components:
           type: number
           minimum: 0
           nullable: true
+        positive_rating_rate:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: 已验收且有游客评分的任务中 4–5 星所占百分比。无已评分任务时返回 null。
     RegionComparison:
       type: object
-      required: [region_id, region_name, spot_count, leaf_region_count, spot_density, checkin_count, order_count, avg_budget]
+      required: [region_id, region_name, spot_count, leaf_region_count, spot_density, checkin_count, order_count, avg_budget, positive_rating_rate]
       properties:
         region_id:
           type: integer
@@ -4754,6 +4773,12 @@ components:
           type: number
           minimum: 0
           nullable: true
+        positive_rating_rate:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: 已验收且有游客评分的任务中 4–5 星所占百分比。无已评分任务时返回 null。
     ImportItem:
       type: object
       required: [position, label, message]
@@ -4867,6 +4892,8 @@ components:
           type: integer
           format: int64
           minimum: 1
+        base_region_name:
+          type: string
         base_price:
           type: number
           minimum: 0
@@ -4883,7 +4910,7 @@ components:
           minimum: 1
           maximum: 5
       additionalProperties: false
-      required: [photographer_id, nickname, base_region_id, base_price, style_tags, portfolio_url, rating_avg]
+      required: [photographer_id, nickname, base_region_id, base_region_name, base_price, style_tags, portfolio_url, rating_avg]
     DispatchCandidate:
       type: object
       properties:
@@ -4915,8 +4942,22 @@ components:
           maximum: 5
         is_conflicted:
           type: boolean
+        conflict_windows:
+          type: array
+          description: 与本单重叠的既有拍摄任务时间。档期可用时返回空数组。
+          items:
+            type: object
+            required: [shoot_start_time, shoot_end_time]
+            additionalProperties: false
+            properties:
+              shoot_start_time:
+                type: string
+                format: date-time
+              shoot_end_time:
+                type: string
+                format: date-time
       additionalProperties: false
-      required: [photographer_id, nickname, base_region_id, base_price, style_tags, portfolio_url, rating_avg, is_conflicted]
+      required: [photographer_id, nickname, base_region_id, base_price, style_tags, portfolio_url, rating_avg, is_conflicted, conflict_windows]
     DispatchTask:
       type: object
       properties:
@@ -5897,6 +5938,9 @@ components:
               region_name:
                 type: string
                 maxLength: 160
+              checkin_count:
+                type: integer
+                minimum: 0
               attributed_orders:
                 type: number
                 minimum: 0
@@ -5904,7 +5948,7 @@ components:
                 type: number
                 minimum: 0
             additionalProperties: false
-            required: [studio_id, studio_name, work_id, title, region_id, region_name, attributed_orders, total_revenue]
+            required: [studio_id, studio_name, work_id, title, region_id, region_name, attributed_orders, total_revenue, checkin_count]
       additionalProperties: false
       required: [nodes, links, ranking]
     AuditRoleDescription:

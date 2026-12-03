@@ -86,6 +86,10 @@ def submit_route(ctx, params, body):
     return {"route_id": rid, "audit_status": "PENDING"}
 
 
+# AVG ignores tasks without an accepted customer rating.
+POSITIVE_RATE = "ROUND(100 * AVG(CASE WHEN t.task_status='ACCEPTED' THEN t.customer_rating >= 4 END), 2)"
+
+
 def compare_routes(ctx, params, body):
     result = []
     for rid in body["route_ids"]:
@@ -101,9 +105,13 @@ def compare_routes(ctx, params, body):
             fail(40400)
         data.update(
             ctx.one(
-                f"""SELECT AVG(o.budget) local_avg_budget FROM photo_orders o JOIN spots s USING(spot_id)
-                                WHERE o.order_status IN ('DISPATCHED','COMPLETED') AND s.region_id IN ({SUBTREE})""",
-                (data.pop("region_id"),),
+                f"""SELECT AVG(o.budget) local_avg_budget,
+                           (SELECT {POSITIVE_RATE} FROM route_spots rs JOIN photo_orders p USING(spot_id)
+                            JOIN dispatch_tasks t ON t.order_id=p.order_id
+                            WHERE rs.route_id=%s) positive_rating_rate
+                    FROM photo_orders o JOIN spots s USING(spot_id)
+                    WHERE o.order_status IN ('DISPATCHED','COMPLETED') AND s.region_id IN ({SUBTREE})""",
+                (rid, data.pop("region_id")),
             )
         )
         result.append(data)
@@ -117,7 +125,7 @@ def compare_regions(ctx, params, body):
         if not data:
             fail(40400)
         totals = ctx.one(
-            """WITH RECURSIVE subtree AS (SELECT region_id FROM regions WHERE region_id=%s
+            f"""WITH RECURSIVE subtree AS (SELECT region_id FROM regions WHERE region_id=%s
             UNION ALL SELECT r.region_id FROM regions r JOIN subtree t ON r.parent_id=t.region_id),
             locations AS (SELECT s.spot_id,s.checkin_count,s.audit_status FROM spots s JOIN subtree USING(region_id))
             SELECT (SELECT COUNT(*) FROM subtree t WHERE NOT EXISTS
@@ -125,8 +133,9 @@ def compare_regions(ctx, params, body):
                    (SELECT COUNT(*) FROM locations WHERE audit_status='APPROVED') spot_count,
                    (SELECT CAST(COALESCE(SUM(checkin_count),0) AS UNSIGNED) FROM locations WHERE audit_status='APPROVED') checkin_count,
                    COUNT(o.order_id) order_count,
-                   AVG(CASE WHEN o.order_status IN ('DISPATCHED','COMPLETED') THEN o.budget END) avg_budget
-            FROM locations JOIN photo_orders o USING(spot_id)""",
+                   AVG(CASE WHEN o.order_status IN ('DISPATCHED','COMPLETED') THEN o.budget END) avg_budget,
+                   {POSITIVE_RATE} positive_rating_rate
+            FROM locations JOIN photo_orders o USING(spot_id) LEFT JOIN dispatch_tasks t USING(order_id)""",
             (region,),
         )
         data.update(totals)
