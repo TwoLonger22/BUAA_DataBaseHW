@@ -32,7 +32,7 @@ export function LocationMap({
   const map = useRef<L.Map>();
   const [streets, setStreets] = useState(navigator.onLine);
   const [visible, setVisible] = useState(false);
-  const [tileError, setTileError] = useState(false);
+  const [tileError, setTileError] = useState<'partial' | 'offline' | null>(null);
   const navigate = useNavigate();
   useEffect(() => {
     if (!container.current) return;
@@ -85,22 +85,44 @@ export function LocationMap({
     const m = map.current;
     if (!m || !streets || !visible) return;
     const tile = L.tileLayer(
-      'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       {
         maxZoom: 19,
         attribution:
-          '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
+          '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
       },
-    ).addTo(m);
-    let live = true;
-    tile.once('tileerror', () => {
-      if (live) {
-        setTileError(true);
-        setStreets(false);
+    );
+    const failed = new Set<string>();
+    const key = ({ x, y, z }: L.Coords) => `${z}/${x}/${y}`;
+    const report = () => {
+      if (tile.isLoading()) return;
+      const zoom = m.getZoom();
+      const bounds = m.getPixelBounds();
+      const size = tile.getTileSize();
+      const first = bounds.min!.unscaleBy(size).floor();
+      const last = bounds.max!.unscaleBy(size).ceil().subtract([1, 1]);
+      let total = 0;
+      let missing = 0;
+      for (let y = Math.max(0, first.y); y <= Math.min(last.y, 2 ** zoom - 1); y++) {
+        for (let x = first.x; x <= last.x; x++) {
+          total++;
+          if (failed.has(`${zoom}/${x}/${y}`)) missing++;
+        }
       }
-    });
+      if (missing && missing === total) {
+        setTileError('offline');
+        setStreets(false);
+      } else {
+        setTileError(missing ? 'partial' : null);
+      }
+    };
+    tile.on('tileerror', (e: L.TileErrorEvent) => failed.add(key(e.coords)));
+    tile.on('tileunload', (e: L.TileEvent) => failed.delete(key(e.coords)));
+    tile.on('load', report).addTo(m);
+    m.on('moveend', report);
     return () => {
-      live = false;
+      m.off('moveend', report);
+      tile.off('load', report);
       tile.remove();
     };
   }, [streets, visible]);
@@ -194,14 +216,18 @@ export function LocationMap({
         className="map-switch"
         aria-pressed={streets}
         onClick={() => {
-          setTileError(false);
+          setTileError(null);
           setStreets((x) => !x);
         }}
       >
         <Layers size={15} />
         {streets ? '返回离线底图' : '街道底图'}
       </button>
-      {tileError && <small className="tile-fallback">已显示离线底图</small>}
+      {tileError && (
+        <small className="tile-fallback" role="status">
+          {tileError === 'partial' ? '部分区域显示离线底图' : '已显示离线底图'}
+        </small>
+      )}
     </div>
   );
 }
