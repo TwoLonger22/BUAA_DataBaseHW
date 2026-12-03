@@ -2,49 +2,112 @@
 
 巡映（Seichi Atlas）使用 React、FastAPI 与 MySQL 提供影视取景地检索、巡礼路线、旅拍派单、统计报表和操作审计。作品与取景关系来自公开资料，国内取景地通过 Excel 导入，游客、摄影师、订单和访问日志使用模拟历史数据。数据库保存本地媒体的相对 URL，例如 `/media/frames/...`。
 
-本次本地实测数据量、媒体覆盖、业务样本分布和索引执行计划见 [第一阶段验收](docs/第一阶段验收.md)。
+## 队友从这里开始
 
-## 启动后端
+| 你要做什么 | 从哪里开始 |
+| --- | --- |
+| 在自己的电脑打开网站、排练、截图 | 按本页的「首次安装」和「启动网站」操作。源码、数据库和图片均随仓库下载 |
+| 写系统设计报告、实现总结或做 PPT | 读[源码与实现说明](docs/源码与实现说明.md)。按指导书的五项要求查对应的页面、接口和 SQL，另有架构图、订单状态表、3NF 示例及索引实测 |
+| 准备现场 pre | 读[逐项演示手册](docs/逐项演示手册.md)。每项列出用哪个账号、点哪个按钮、屏幕上要看到什么，末尾有 10 分钟排练安排 |
+| 引用数据或附上证据 | [关系模式与范式](docs/关系模式.md) · [索引性能实验](docs/index_benchmark.md) · [接口清单](docs/openapi.yaml) · [Excel/XML 样本](scripts/samples/) |
 
-在仓库根目录操作。已有第一阶段数据库和本地媒体的成员可直接安装后端依赖、部署数据库对象。
+### 首次安装
+
+**1．下载整个仓库。** 在 [GitHub 项目页](https://github.com/TwoLonger22/BUAA_DataBaseHW) 点 **Code → Download ZIP**，解压后进入包含 `README.md`、`frontend/`、`backend/` 和 `handoff/` 的目录。会用 Git 的队友可以运行：
 
 ```bash
+git clone https://github.com/TwoLonger22/BUAA_DataBaseHW.git
+cd BUAA_DataBaseHW
+```
+
+原来已经克隆过的队友在自己的仓库根目录运行 `git pull --ff-only origin main` 即可更新源码和交接包。自己的数据库和已拍摄上传的文件保留在本地。
+
+**2．准备运行环境。** 在演示电脑上安装并启动 MySQL Community Server，推荐本项目实测的 **MySQL 8.4**，准备好本机的 MySQL 管理员密码。安装 **Python 3.12** 和 **Node.js 22.12 或以上版本**（含 npm）。首次安装 Python 和前端依赖需要联网。PDF/Word 中的中文图表使用系统字体，macOS 可用苹方，Windows 可用微软雅黑，Linux 可安装 Noto CJK 或文泉驿。
+
+**3．创建 Python 环境和本机配置。** 在仓库根目录打开终端。以下命令用于新下载的副本。
+
+macOS / Linux：
+
+```bash
+python3 -m venv .venv
 source .venv/bin/activate
+cp .env.example .env
+```
+
+Windows（命令提示符 cmd）：
+
+```bat
+py -3.12 -m venv .venv
+.venv\Scripts\activate.bat
+copy .env.example .env
+```
+
+用文本编辑器打开根目录的 `.env`。在自己的电脑上演示，可按下列格式填写，用安装 MySQL 时设置的密码替换最后一行的占位文字，端口填本机 MySQL 实际使用的端口：
+
+```dotenv
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=seichi_db
+DB_USER=root
+DB_PASSWORD="这里填本机的 MySQL 管理员密码"
+```
+
+管理员连接用于建库、安装例程和授权。网站启动后按用途使用六个单独的服务账号。若已有专用数据库维护账号，可沿用 `DB_USER` 与 `DB_PASSWORD`，另外通过 `DB_ADMIN_USER`、`DB_ADMIN_PASSWORD` 或 `DB_ADMIN_CONFIG` 指定管理员连接。`.env` 及自动生成的 `.env.backend` 均由本机保存。
+
+**4．安装依赖并还原数据库和图片。** 在刚刚激活环境的终端中执行：
+
+```bash
 python -m pip install -r backend/requirements.txt
-python -m backend.setup_db
+python -X utf8 -m scripts.restore_demo
+npm --prefix frontend ci
 ```
 
-部署使用本机 `.mysql-local/root.cnf` 中的 MySQL 管理连接。其他机器可设置 `DB_ADMIN_CONFIG` 指向 MySQL 的 `[client]` 配置文件，或在 `.env` 中设置 `DB_ADMIN_USER`、`DB_ADMIN_PASSWORD`。该账号需能创建视图、例程、触发器、角色与服务用户，并授予相应权限。服务用户默认从 `localhost` 登录，远程连接可通过 `DB_SERVICE_HOST` 指定应用主机。安装程序保留业务数据，为六个连接池配置账号，并在已被 Git 忽略的 `.env.backend` 保存各池密码与 JWT 密钥。
+看到“演示库与本地媒体已就绪”后即可启动。还原程序从 [handoff](handoff/) 读取 14 张基表的快照，安装 3 个视图、2 个存储过程、2 个函数和 11 个触发器，并将图片解压到 `media/`。每位队友都可以独立使用同一笔初始待派订单排练。程序只向空库导入；已经装好本项目的电脑从下一节启动即可。
 
-以后启动服务只需一条命令。
+| 随源码下载的文件 | 内容 |
+| --- | --- |
+| [seichi-demo.sql.gz](handoff/seichi-demo.sql.gz) | MySQL 建表及业务数据，14 张基表共 104,905 行，包括 99 部作品、1,537 个地标、12,000 笔订单、60,000 条模拟审计日志；保留四个演示账号 |
+| [catalog-media.zip](handoff/catalog-media.zip) | 99 张封面、1,343 张分镜图 |
+| [location-media.zip](handoff/location-media.zip) | 322 张地面实景及航拍图、素材说明和署名页；视频、音频目录留空 |
+
+已有数据库的队友若只想补齐配图，在根目录运行 `python -m zipfile -e handoff/catalog-media.zip .` 和 `python -m zipfile -e handoff/location-media.zip .`。包内自带 `media/` 路径。
+
+### 启动网站
+
+保持 MySQL 服务开启。打开两个终端，工作目录都选仓库根目录。
+
+**终端 A · 后端**　激活 Python 环境（macOS/Linux 用 `source .venv/bin/activate`，Windows cmd 用 `.venv\Scripts\activate.bat`），然后运行：
 
 ```bash
-python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+python -X utf8 -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-打开 [Swagger UI](http://127.0.0.1:8000/docs)，也可读取 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)。登录接口返回的 `data.access_token` 可直接填入 Swagger 的 Authorize。前端使用 `/api/v1`，本地媒体从 `/media` 访问。接口分组、权限和试用账号见[协作规范](docs/api_conventions.md)。
-
-PDF 和 Word 报告使用本机中文字体。macOS 可用苹方、华文黑体或宋体，Windows 可用微软雅黑或黑体，Linux 可安装 Noto CJK 或文泉驿。统计概览响应头 `X-Revenue-Basis` 说明收入按已派单与已完成订单的预算汇总。
-
-## 启动前端
-
-先启动上面的 FastAPI，在第二个终端从仓库根目录运行。使用 Node.js 22.12+。
+**终端 B · 前端**：
 
 ```bash
-cd frontend
-npm install
-npm run dev
+npm --prefix frontend run dev
 ```
 
-打开 [巡映首页](http://127.0.0.1:5173)。Vite 将 `/api` 和 `/media` 转发到本机 `8000` 端口。界面使用实时数据库，封面、分镜、对比照片及交付文件由后端提供。街道地图按当前视野加载 OpenStreetMap 标准瓦片，断网时沿用随项目附带的东亚底图、坐标和路线。缺少预告片或 OST 的作品详情会提示媒体状态。
+打开[巡映首页](http://127.0.0.1:5173/)。看到作品封面、地标数量，并能搜索「少年的你」，说明前端、数据库和本地媒体已经连通。右上角 **登录 / 注册 → 答辩快捷演示** 可切换游客、摄影师、管理员、审计员四种身份；登录以后点右上角角色名切换。结束演示时在两个终端分别按 Ctrl+C，下次只需启动 MySQL 并重开这两个服务。
+
+| 遇到的现象 | 从哪里处理 |
+| --- | --- |
+| 还原时提示无法连接或 Access denied | 确认 MySQL 服务已启动，核对 `.env` 中的数据库端口、用户名和本机密码 |
+| 提示目标库已有数据表 | 已完整安装时直接启动网站。首次导入意外中断时，在个人演示机选择新的空库名后重试，原库保留 |
+| 首页能打开但没有作品，或快捷账号列表为空 | 打开 [FastAPI 接口页](http://127.0.0.1:8000/docs)，检查终端 A 和 MySQL；Vite 默认将 `/api` 与 `/media` 转到 8000 端口 |
+| 有文字但图片打不开 | 查看仓库根目录的 `media/covers/` 和 `media/frames/`，按上面的两条解压命令恢复本地文件 |
+
+接口参数和试用账号见[协作规范](docs/api_conventions.md)。巡礼地图按当前视野加载 OpenStreetMap 街道图块；断网时仍可展示本地东亚底图、取景地点、照片和路线。在线采集需要访问外部作品与地标接口。
+
+## 页面与答辩入口
 
 | 页面 | 可操作内容 |
 | --- | --- |
 | 巡礼探索 `/` | 搜索作品、地标与机位，筛选图钉，浏览精选原画与实景 |
 | 检索和档案 `/search`、`/works/:id`、`/spots/:id` | 查作品分镜、拖动双图、上传实拍、点赞、提交地标、预约旅拍 |
-| 路线与对比 `/routes`、`/compare` | 查看路线里程与站点地图、比较路线与地区、导入导出 Excel/XML |
+| 路线与对比 `/routes`、`/compare` | 查看路线里程与站点地图、比较路线与地区、下载路线或巡礼清单 |
 | 旅拍工作台 `/workspace` | 查公开摄影师名录，查看本人的打卡、预约、派工、成片和验收评分 |
-| 运营调度 `/admin/operations` | 审核投稿与订单、检查档期并派单、实时采集和维护档案 |
+| 运营调度 `/admin/operations` | 审核投稿与订单、检查档期并派单、实时采集、维护档案与导入导出 Excel/XML |
 | 统计分析 `/admin/analytics` | 查看趋势、按行政区钻取、切换营收与打卡关联图、下载 PDF/Word |
 | 安全审计 `/security/audit` | 查询凌晨异常与操作日志，对照变更前后的字段 |
 
@@ -54,10 +117,10 @@ npm run dev
 
 1. 游客搜索“灌篮”，或从首页打开《你的名字。》的须贺神社机位，拖动原画与实景分界线。通过地标详情预约旅拍后进入个人订单。
 2. 管理员打开统计分析，在区域表内沿“中国 → 重庆市 → 重庆市 → 渝中区”或“日本 → 千葉県 → 千葉市 → 美浜区”钻取，点击面包屑回到上一级。右上角可按日期下载 PDF 或 Word 报告。
-3. 在运营调度筛选“待派单”，打开冲突演示订单并勾选“显示档期冲突摄影师”。选红色摄影师会显示存储过程的 `40001` 提示，同一订单改选绿色摄影师即可派单。在本次种子库中，首笔演示单是 `#10009572`，拍摄时段为 2026-12-03 10:00–11:30。已派出的订单可在工作台继续履约。
+3. 在运营调度筛选“待派单”，打开冲突演示订单并勾选“显示档期冲突摄影师”。选标有“与本单预约时段重叠”的陈岩会显示存储过程的 `40001` 提示，同一订单再选昵称“演示摄影师”的“档期可用”行。切到快捷摄影师账号，就能在“工作台 → 我的外拍任务”接这笔单。在本次种子库中，首笔演示单是 `#10009572`，拍摄时段为 2026-12-03 10:00–11:30。已派出的订单可在工作台继续履约。
 4. 切换审计员，在“安全审计”按目标表 `photo_orders` 筛选，打开刚才订单的变更，可以并排查看从 `APPROVED_WAIT_DISPATCH` 到 `DISPATCHED` 的快照。
 
-已有阶段三数据库的成员先运行下面的增量脚本，再按“启动后端”部署最新数据库授权。初次执行全量灌库会自动运行这个脚本。脚本输出可演示的待派订单号，当前样本已派出后可再次运行。
+从第三阶段旧库升级的成员可运行下面的增量脚本，再部署最新数据库授权。交接快照已包含本次调整。初次执行全量灌库会自动运行这个脚本。脚本输出可演示的待派订单号，当前样本已派出后可再次运行。
 
 ```bash
 python scripts/06_balance_cn_bookings.py
@@ -91,7 +154,7 @@ python db/benchmark_indexes.py
 
 集成测试在同一 MySQL 实例创建独立库，复制 14 张基表，使用专属服务账号运行真实 HTTP 请求和数据库事务。结束后删除测试库和账号，并比对原库各表行数。测试使用与部署相同的管理连接。索引压测在只读事务中比较执行计划，结果写入[索引性能报告](docs/index_benchmark.md)。数据库对象的输入、输出和业务口径见[数据库契约](docs/db_routines_contract.md)。
 
-## 初始化第一阶段数据
+## 开发用途 · 从公开资料重新建库
 
 需要 Python 3.10+、MySQL 8.0.16+（含 ngram 解析器）和一个能在课程数据库内建表、建索引及写入数据的账号。MySQL 8.0.16 起执行本项目的 CHECK 约束。连接已有服务器时，管理员可预先创建专用数据库与账号：
 
@@ -144,30 +207,11 @@ python scripts/run_phase1.py --crawl-limit 80
 
 脚本根据作品版本、地标和机位标识下载本地素材，并将可解码的图片关联到对应记录。完整初始化也会运行这一步。国内影视海报、实景照片、影视分镜和日本国土地理院影像的出处保存在 `scripts/data/`。列表、地图弹窗和路线卡片共享同一地标的图片。地标详情会说明画面的来源类型；只有同时收录原画和地面实景时才提供对比拉杆。用户的历史打卡如未附照片，以文字记录展示。
 
-### 队友同步与离线演示
+[区划及国内取景资料](docs/行政区与国内取景资料.md) 和 [动画场景与照片来源](docs/动画场景与照片来源.md) 记录坐标口径、导入选项、照片作者和许可。真实档案与人工核验的地标可用于作品检索和地图定位。模拟订单中的季节波动及异常日志是查询、排班和统计演示样本。
 
-在仓库根目录打包，传给队友后在对方的仓库根目录解压。包内路径与数据库一致。不要把媒体包或本机的数据库密码提交到 Git。
-
-```bash
-tar -czf ../seichi-media.tar.gz media
-# 队友在自己的仓库根目录执行
-tar -xzf ../seichi-media.tar.gz
-```
-
-如需在另一台答辩机复现本次数据，可使用 MySQL 客户端导出、恢复同一份库。连接参数与各自机器的 .env 保持一致，命令会提示输入密码。先由管理员在目标机创建上述空库。
-
-```bash
-mysqldump -h 127.0.0.1 -P 3306 -u seichi -p --no-tablespaces --single-transaction --skip-triggers --ignore-table=seichi_db.v_public_photographers --ignore-table=seichi_db.v_photographer_my_tasks --ignore-table=seichi_db.v_security_audit_summary seichi_db > seichi.dump.sql
-mysql -h 127.0.0.1 -P 3306 -u seichi -p seichi_db < seichi.dump.sql
-python scripts/run_phase1.py --verify-only
-python -m backend.setup_db
-```
-
-本次验收在 macOS 的独立 MySQL 8.4.5 实例运行，端口为 33316。当前工作副本的私有配置、服务程序和数据目录位于已忽略的 `.mysql-local/`；常规队友安装沿用上面的通用命令。本机重启后可从仓库根目录启动同一实例：
+原开发机使用仓库内的私有 MySQL 8.4.5 实例，端口为 33316。该机重启后可在仓库根目录运行下列命令，恢复原有服务。新安装的队友使用自己安装的 MySQL。
 
 ```bash
 .mysql-local/server/bin/mysqld --defaults-file="$PWD/.mysql-local/my.cnf" --daemonize
 .venv/bin/python scripts/run_phase1.py --verify-only
 ```
-
-[区划及国内取景资料](docs/行政区与国内取景资料.md) 和 [动画场景与照片来源](docs/动画场景与照片来源.md) 记录坐标口径、导入选项、照片作者和许可。真实档案与人工核验的地标可用于作品检索和地图定位。模拟订单中的季节波动及异常日志是查询、排班和统计演示样本。
