@@ -30,7 +30,13 @@ def test_catalog_search_and_map(client, headers):
     selected = {"region_id": country["region_id"], "work_id": work["work_id"]}
     points = ok(client.get(API + "/explore/map-points", params=selected))
     assert all(work["work_id"] in p["work_ids"] for p in points)
-    assert scene["spot_id"] in [p["spot_id"] for p in points]
+    point = next(p for p in points if p["spot_id"] == spot["spot_id"])
+    assert point["scene_image_url"] in {s["anime_frame_url"] for s in spot["scenes"]}
+    assert point["cover_img_url"] == spot["cover_img_url"]
+    for entry in work["scenes"]:
+        assert entry["work_cover_url"] == work["cover_url"]
+        if entry["spot_id"] == spot["spot_id"]:
+            assert entry["cover_img_url"] == spot["cover_img_url"]
     assert client.get(API + "/explore/map-points", params={"west": 5}).json()["code"] == 40000
     spots = ok(client.get(API + "/spots", params=selected))
     assert spots["total"] == len(points)

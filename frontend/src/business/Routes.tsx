@@ -1,15 +1,39 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Download, FileUp, Footprints, MapPin, Plus, Route as RouteIcon, Clock3, X } from 'lucide-react';
+import {
+  Download,
+  FileUp,
+  Footprints,
+  MapPin,
+  Plus,
+  Route as RouteIcon,
+  Clock3,
+  X,
+} from 'lucide-react';
 import { call, useData, download, notify, ApiError } from '../api/client';
 import { useSession } from '../session';
-import { Modal, RegionSelect, Empty } from '../ui';
+import { Modal, RegionSelect, Empty, Photo } from '../ui';
+import { spotImage } from '../explore/spotImage';
 import { LocationMap } from '../explore/LocationMap';
-import { Intro, ListEnd, Picker, RouteNav, fmt, size, useAction, type Page, type Row } from './shared';
+import {
+  Intro,
+  ListEnd,
+  Picker,
+  RouteNav,
+  fmt,
+  size,
+  useAction,
+  type Page,
+  type Row,
+} from './shared';
 
 function RouteCard({ row, open }: { row: Row; open: () => void }) {
   const route = useData<Row>('get_route', { path: { route_id: row.route_id } });
   const stops: Row[] = route.data?.stops ?? [];
+  const illustratedStop = stops.find(
+    (s) => s.cover_img_url || s.approved_photo_url || s.scene_image_url,
+  );
+  const illustration = illustratedStop && spotImage(illustratedStop);
   const coords = stops.filter((s) => s.lat != null && s.lng != null);
   const lats = coords.map((s) => s.lat),
     lngs = coords.map((s) => s.lng),
@@ -25,7 +49,18 @@ function RouteCard({ row, open }: { row: Row; open: () => void }) {
   ]);
   return (
     <button type="button" className="b-route-card" onClick={open}>
-      <div className="b-route-plot">
+      <div className={'b-route-plot' + (illustration ? ' illustrated' : '')}>
+        {illustration && (
+          <div className="b-route-image">
+            <Photo
+              src={illustration.url}
+              alt={illustratedStop?.spot_name + ' · ' + illustration.label}
+            />
+            <small>
+              {illustratedStop?.spot_name} · {illustration.label}
+            </small>
+          </div>
+        )}
         <span>
           <RouteIcon size={14} />
           {coords.length ? '路线轨迹' : '行程站点'}
@@ -39,7 +74,15 @@ function RouteCard({ row, open }: { row: Row; open: () => void }) {
               strokeWidth="2.4"
             />
             {dots.map(([x, y], i) => (
-              <circle key={i} cx={x} cy={y} r={4} fill="white" stroke="currentColor" strokeWidth="2" />
+              <circle
+                key={i}
+                cx={x}
+                cy={y}
+                r={4}
+                fill="white"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
             ))}
           </svg>
         ) : (
@@ -379,7 +422,11 @@ export function RoutesPage() {
   });
   return (
     <main className="page-wrap b-page">
-      <Intro title="巡礼路线" subtitle="沿着电影与动画的镜头，规划一段实地旅程。" icon={<RouteIcon />}>
+      <Intro
+        title="巡礼路线"
+        subtitle="沿着电影与动画的镜头，规划一段实地旅程。"
+        icon={<RouteIcon />}
+      >
         <button className="btn" onClick={() => setModal('exchange')}>
           <Download size={16} />
           数据交换
@@ -439,7 +486,11 @@ export function RoutesPage() {
       </div>
       <div className="b-card-grid">
         {data.data?.items.map((r) => (
-          <RouteCard key={r.route_id} row={r} open={() => setParams({ route: String(r.route_id) })} />
+          <RouteCard
+            key={r.route_id}
+            row={r}
+            open={() => setParams({ route: String(r.route_id) })}
+          />
         ))}
       </div>
       <ListEnd result={data} page={page} setPage={setPage} />

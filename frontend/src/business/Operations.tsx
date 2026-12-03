@@ -78,12 +78,12 @@ function Decision({
                 <>
                   <div className="b-pair">
                     <figure>
-                      <Photo src={d.anime_frame_url} alt="原画" />
-                      <figcaption>原画</figcaption>
+                      {d.anime_frame_url && <Photo src={d.anime_frame_url} alt="原画" />}
+                      <figcaption>{d.anime_frame_url ? '原画' : '该机位尚未收录原画'}</figcaption>
                     </figure>
                     <figure>
-                      <Photo src={d.real_photo_url} alt="实拍" />
-                      <figcaption>实拍</figcaption>
+                      {d.real_photo_url && <Photo src={d.real_photo_url} alt="实拍" />}
+                      <figcaption>{d.real_photo_url ? '实拍' : '此次打卡未附照片'}</figcaption>
                     </figure>
                   </div>
                   <p>
@@ -283,7 +283,9 @@ function Candidates({ order, close, done }: { order: Row; close: () => void; don
               <small>
                 评分 {fmt(p.rating_avg)} · ¥ {fmt(p.base_price)} 起
               </small>
-              <span className={'b-status ' + (p.is_conflicted ? 'state-rejected' : 'state-approved')}>
+              <span
+                className={'b-status ' + (p.is_conflicted ? 'state-rejected' : 'state-approved')}
+              >
                 {p.is_conflicted ? '与本单预约时段重叠' : '档期可用'}
               </span>
               {p.conflict_windows?.map((w: Row, i: number) => (
@@ -324,7 +326,11 @@ function Orders() {
           <h2>旅拍调度</h2>
           <p>待审核与待派单预约优先显示。</p>
         </div>
-        <select value={filter} aria-label="筛选订单状态" onChange={(e) => setQuery(e.target.value, 1)}>
+        <select
+          value={filter}
+          aria-label="筛选订单状态"
+          onChange={(e) => setQuery(e.target.value, 1)}
+        >
           <option value="">全部订单状态</option>
           {orderStates.map((s) => (
             <option key={s} value={s}>
@@ -427,7 +433,13 @@ function Crawl() {
       >
         <label>
           Bangumi 条目编号
-          <input type="number" min="1" required value={sid} onChange={(e) => setSid(e.target.value)} />
+          <input
+            type="number"
+            min="1"
+            required
+            value={sid}
+            onChange={(e) => setSid(e.target.value)}
+          />
         </label>
         <div className="b-chips">
           {[
@@ -491,7 +503,7 @@ const spotFields = [
   ['lng', '经度'],
   ['lat', '纬度'],
   ['open_hours', '开放时间'],
-  ['cover_img_url', '实景封面路径'],
+  ['cover_img_url', '地标资料图路径'],
 ];
 function Editor({
   kind,
@@ -564,7 +576,9 @@ function Editor({
                           : 'text'
                     }
                     step={['lng', 'lat'].includes(key) ? 'any' : undefined}
-                    min={['region_id', 'external_bgm_id', 'studio_id'].includes(key) ? 1 : undefined}
+                    min={
+                      ['region_id', 'external_bgm_id', 'studio_id'].includes(key) ? 1 : undefined
+                    }
                     defaultValue={data.data?.[key] ?? ''}
                     required={['title', 'spot_name', 'region_id'].includes(key)}
                   />

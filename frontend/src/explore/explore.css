@@ -1152,3 +1152,21 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+.scene-picture { position: relative; }
+.scene-picture > span:not(.photo) {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  background: #152d38dd;
+  padding: 3px 7px;
+  border-radius: 4px;
+  color: white;
+  font-size: .72rem;
+}
+
+.image-credit { color: var(--muted); font-size: .8rem; text-decoration: underline; text-underline-offset: 2px; }
+.overhead-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.overhead-pair figure { margin: 0; }
+.overhead-pair .photo { aspect-ratio: 16/9; height: auto; border-radius: 8px; }
+.overhead-pair figcaption { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }

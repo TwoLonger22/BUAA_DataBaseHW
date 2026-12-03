@@ -4,15 +4,13 @@ import 'leaflet/dist/leaflet.css';
 import { Layers } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import './explore.css';
-import { call } from '../api/client';
-import type { SpotInfo } from './models';
+import { spotImage, type SpotImages } from './spotImage';
 
-export interface JourneyPoint {
+export interface JourneyPoint extends SpotImages {
   spot_id: number;
   spot_name: string;
   lng: number | null;
   lat: number | null;
-  cover_img_url?: string | null;
   checkin_count?: number;
   titles?: string[];
   step_order?: number;
@@ -131,23 +129,16 @@ export function LocationMap({
       marker.bindPopup(() => {
         const card = document.createElement('div');
         card.className = 'map-popup';
-        const setThumbnail = (url: string) => {
+        const picture = spotImage(p);
+        if (picture) {
           const img = document.createElement('img');
-          img.src = url;
-          img.alt = p.spot_name;
+          img.src = picture.url;
+          img.alt = p.spot_name + ' · ' + picture.label;
           img.onerror = () => img.remove();
-          card.prepend(img);
-        };
-        if (p.cover_img_url) setThumbnail(p.cover_img_url);
-        else
-          call<SpotInfo>('get_spot', { path: { spot_id: p.spot_id } })
-            .then((spot) => {
-              const thumbnail = spot.scenes.find(
-                (s) => s.anime_frame_url,
-              )?.anime_frame_url;
-              if (thumbnail) setThumbnail(thumbnail);
-            })
-            .catch(() => {});
+          const caption = document.createElement('small');
+          caption.textContent = picture.label;
+          card.append(img, caption);
+        }
         const title = document.createElement('strong');
         title.textContent =
           (p.step_order ? p.step_order + ' · ' : '') + p.spot_name;

@@ -4071,6 +4071,21 @@ components:
       type: object
       required: [spot_id, spot_name, region_id, address, lng, lat, cover_img_url, checkin_count]
       properties:
+        scene_image_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 同一地标收录的作品分镜
+        work_cover_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 关联作品海报
+        approved_photo_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 同一地标的过审打卡照片
         spot_id:
           type: integer
           format: int64
@@ -4107,6 +4122,16 @@ components:
       required: [ws_id, work_id, title, spot_id, spot_name, episode_no, timestamp_sec, anime_frame_url, camera_guide, is_featured,
         source_url]
       properties:
+        cover_img_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 地标资料图片
+        work_cover_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 关联作品海报
         ws_id:
           type: integer
           format: int64
@@ -4150,6 +4175,11 @@ components:
       required: [ws_id, work_id, title, spot_id, spot_name, episode_no, timestamp_sec, anime_frame_url, camera_guide, is_featured,
         source_url, cover_img_url]
       properties:
+        work_cover_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 关联作品海报
         ws_id:
           type: integer
           format: int64
@@ -4333,6 +4363,21 @@ components:
       type: object
       required: [spot_id, spot_name, region_id, address, cover_img_url, checkin_count, lng, lat, work_ids]
       properties:
+        scene_image_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 同一地标收录的作品分镜
+        work_cover_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 关联作品海报
+        approved_photo_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 同一地标的过审打卡照片
         spot_id:
           type: integer
           format: int64
@@ -4435,6 +4480,21 @@ components:
       required: [spot_id, spot_name, region_id, address, lng, lat, cover_img_url, checkin_count, open_hours, region_path,
         scenes, checkins]
       properties:
+        scene_image_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 同一地标收录的作品分镜
+        work_cover_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 关联作品海报
+        approved_photo_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 同一地标的过审打卡照片
         spot_id:
           type: integer
           format: int64
@@ -4619,6 +4679,26 @@ components:
       type: object
       required: [spot_id, step_order, stay_minutes, transport_note, spot_name, lng, lat]
       properties:
+        cover_img_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 地标资料图片
+        scene_image_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 同一地标收录的作品分镜
+        work_cover_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 关联作品海报
+        approved_photo_url:
+          type: string
+          nullable: true
+          pattern: ^/media/
+          description: 同一地标的过审打卡照片
         spot_id:
           type: integer
           format: int64

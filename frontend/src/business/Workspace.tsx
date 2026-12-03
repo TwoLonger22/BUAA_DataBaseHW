@@ -108,7 +108,7 @@ function Checkins() {
       <div className="b-card-grid">
         {list.data?.items.map((c) => (
           <article className="b-photo-card" key={c.checkin_id}>
-            <Photo src={c.real_photo_url} alt={c.spot_name} />
+            {c.real_photo_url && <Photo src={c.real_photo_url} alt={c.spot_name + ' · 我的实拍'} />}
             <div>
               <Status value={c.audit_status} />
               <h3>
@@ -174,9 +174,12 @@ function Schedule({ photographer }: { photographer: boolean }) {
     setTarget(undefined);
     list.reload();
     notify(
-      { cancel: '预约已取消', rate: '已验收并提交评分', start: '已开始拍摄', deliver: '成片已交付' }[
-        verb
-      ] || '已更新',
+      {
+        cancel: '预约已取消',
+        rate: '已验收并提交评分',
+        start: '已开始拍摄',
+        deliver: '成片已交付',
+      }[verb] || '已更新',
     );
   }
   return (
@@ -246,7 +249,9 @@ function Schedule({ photographer }: { photographer: boolean }) {
                   </button>
                 )}
                 {!photographer &&
-                  ['PENDING_AUDIT', 'APPROVED_WAIT_DISPATCH', 'DISPATCHED'].includes(o.order_status) && (
+                  ['PENDING_AUDIT', 'APPROVED_WAIT_DISPATCH', 'DISPATCHED'].includes(
+                    o.order_status,
+                  ) && (
                     <button className="btn" onClick={() => choose(o, 'cancel')}>
                       取消预约
                     </button>
@@ -347,7 +352,9 @@ export function Workspace() {
       <Intro
         title={isPh ? '摄影师工作台' : '旅拍工作台'}
         subtitle={
-          isPh ? '查看派工安排、开始拍摄，并向游客交付成片。' : '查询巡礼打卡、预约进度与签约摄影师。'
+          isPh
+            ? '查看派工安排、开始拍摄，并向游客交付成片。'
+            : '查询巡礼打卡、预约进度与签约摄影师。'
         }
         icon={<Camera />}
       >

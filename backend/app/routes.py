@@ -1,6 +1,7 @@
 """巡礼路线与区域横向比较。"""
 
 from .core import fail
+from .spot_images import SPOT_IMAGES
 
 SUBTREE = """WITH RECURSIVE subtree(region_id) AS (
     SELECT region_id FROM regions WHERE region_id=%s
@@ -44,7 +45,7 @@ def get_route(ctx, params, body):
     if not data:
         fail(40400)
     data["stops"] = ctx.all(
-        """SELECT rs.spot_id,rs.step_order,rs.stay_minutes,rs.transport_note,s.spot_name,s.lng,s.lat
+        f"""SELECT rs.spot_id,rs.step_order,rs.stay_minutes,rs.transport_note,s.spot_name,s.lng,s.lat,{SPOT_IMAGES}
         FROM route_spots rs JOIN spots s USING(spot_id) WHERE route_id=%s ORDER BY step_order""",
         (rid,),
     )

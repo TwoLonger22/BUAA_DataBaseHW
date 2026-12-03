@@ -17,13 +17,13 @@ import { useSession } from '../session';
 import { Empty, Modal, Pager, Photo, RegionSelect } from '../ui';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { LocationMap, JourneyPoint } from './LocationMap';
+import { locationPhotoLabel, spotImage, isOverhead } from './spotImage';
 import { SpotForm } from './Forms';
 import {
   HomeData,
   PageData,
   FeaturedScene,
   Spot,
-  SpotInfo,
   Suggestions,
   Work,
   WorkInfo,
@@ -205,15 +205,26 @@ function Featured({ scenes }: { scenes: FeaturedScene[] }) {
               <Link to={'/spots/' + s.spot_id}>
                 <Photo
                   src={s.cover_img_url || s.anime_frame_url}
-                  alt={s.spot_name}
+                  alt={
+                    s.spot_name +
+                    ' · ' +
+                    (s.cover_img_url
+                      ? locationPhotoLabel(s.cover_img_url)
+                      : '作品分镜')
+                  }
                 />
               </Link>
-              {s.cover_img_url && s.anime_frame_url && (
-                <button className="preview-pill" onClick={() => setPreview(s)}>
-                  <ScanLine size={14} />
-                  画面对比
-                </button>
-              )}
+              {s.cover_img_url &&
+                !isOverhead(s.cover_img_url) &&
+                s.anime_frame_url && (
+                  <button
+                    className="preview-pill"
+                    onClick={() => setPreview(s)}
+                  >
+                    <ScanLine size={14} />
+                    画面对比
+                  </button>
+                )}
             </div>
             <div className="feature-info">
               <span className="feature-work">
@@ -307,20 +318,18 @@ export function WorkCard({ work }: { work: Work }) {
   );
 }
 export function SpotCard({ spot }: { spot: Spot }) {
-  const details = useData<SpotInfo>(
-    'get_spot',
-    { path: { spot_id: spot.spot_id } },
-    !spot.cover_img_url,
-  );
-  const thumbnail =
-    spot.cover_img_url ||
-    details.data?.scenes.find((scene) => scene.anime_frame_url)
-      ?.anime_frame_url;
+  const thumbnail = spotImage(spot);
   return (
     <Link className="spot-card" to={'/spots/' + spot.spot_id}>
-      <Photo src={thumbnail} alt={spot.spot_name} />
+      {thumbnail && (
+        <Photo
+          src={thumbnail.url}
+          alt={spot.spot_name + ' · ' + thumbnail.label}
+        />
+      )}
       <div>
         <b>{placeName(spot.spot_name)}</b>
+        {thumbnail && <small>{thumbnail.label}</small>}
         <small>
           <Camera size={13} />
           {prettyCount(spot.checkin_count)} 次打卡

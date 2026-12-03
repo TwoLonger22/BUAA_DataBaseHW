@@ -725,3 +725,16 @@
   color: #5a6f7a;
   line-height: 1.6;
 }
+
+.b-route-plot.illustrated { height: 160px; }
+.b-route-image, .b-route-image .photo, .b-route-image img { display:block; width:100%; height:100%; }
+.b-route-image img { object-fit:cover; }
+.b-route-image::after {
+  content:""; position:absolute; inset:45% 0 0;
+  background:linear-gradient(transparent,rgba(12,31,38,.7)); pointer-events:none;
+}
+.b-route-image small { position:absolute; bottom:9px; left:12px; right:78px; z-index:1; color:white; text-shadow:0 1px 3px #123; }
+.b-route-plot.illustrated svg:not(.lucide) {
+  position:absolute; right:10px; bottom:8px; width:64px; height:36px;
+  border-radius:5px; background:#fffffff0;
+}

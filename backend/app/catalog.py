@@ -6,11 +6,12 @@ from PIL import Image, UnidentifiedImageError
 
 from .core import fail, media_path, save_upload
 from . import exchange, routes
+from .spot_images import SPOT_IMAGES
 
 WORK = "w.work_id,w.title,w.original_title,w.work_type,w.studio_id,w.release_date,w.cover_url,w.heat_score"
-SPOT = "s.spot_id,s.spot_name,s.region_id,s.address,s.lng,s.lat,s.cover_img_url,s.checkin_count"
+SPOT = f"s.spot_id,s.spot_name,s.region_id,s.address,s.lng,s.lat,s.checkin_count,{SPOT_IMAGES}"
 SCENE = """ws.ws_id,ws.work_id,w.title,ws.spot_id,s.spot_name,ws.episode_no,ws.timestamp_sec,
-           ws.anime_frame_url,ws.camera_guide,ws.is_featured,ws.source_url"""
+           ws.anime_frame_url,ws.camera_guide,ws.is_featured,ws.source_url,s.cover_img_url,w.cover_url AS work_cover_url"""
 SCENE_FROM = """ FROM work_spots ws JOIN works w USING(work_id) JOIN spots s USING(spot_id)
                  WHERE s.audit_status='APPROVED' """
 CHECKIN = "c.checkin_id,c.ws_id,c.real_photo_url,c.shoot_date,c.comment,c.like_count,c.created_at"
@@ -24,7 +25,7 @@ def get_explore_home(ctx, params, body):
     return {
         "hot_works": ctx.all(f"SELECT {WORK} FROM works w ORDER BY heat_score DESC,work_id LIMIT 10"),
         "featured_scenes": ctx.all(
-            f"SELECT {SCENE},s.cover_img_url {SCENE_FROM} AND ws.is_featured=1 ORDER BY ws.ws_id"
+            f"SELECT {SCENE} {SCENE_FROM} AND ws.is_featured=1 ORDER BY ws.ws_id"
         ),
         "counts": counts,
     }

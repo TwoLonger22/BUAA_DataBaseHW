@@ -134,6 +134,16 @@ python scripts/run_phase1.py --crawl-limit 80
 - `scripts/samples/cn_spots_import.xlsx` 用作真实国内取景样本，`scripts/samples/routes_sample.xml` 用作路线导入示例。
 - `media/covers/`、`frames/`、`real_photos/`、`videos/`、`audios/` 分别保存作品封面、动画画面、实景照片、视频和音频。参照 `media/MEDIA_CHECKLIST.md` 区分实景照片、待补素材和可用的视频音频文件名。
 
+### 补齐作品与地标图片
+
+从已有课程库恢复缺少的图片，在仓库根目录运行：
+
+```bash
+.venv/bin/python scripts/run_phase1.py --images-only
+```
+
+脚本根据作品版本、地标和机位标识下载本地素材，并将可解码的图片关联到对应记录。完整初始化也会运行这一步。国内影视海报、实景照片、影视分镜和日本国土地理院影像的出处保存在 `scripts/data/`。列表、地图弹窗和路线卡片共享同一地标的图片。地标详情会说明画面的来源类型；只有同时收录原画和地面实景时才提供对比拉杆。用户的历史打卡如未附照片，以文字记录展示。
+
 ### 队友同步与离线演示
 
 在仓库根目录打包，传给队友后在对方的仓库根目录解压。包内路径与数据库一致。不要把媒体包或本机的数据库密码提交到 Git。

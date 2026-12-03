@@ -126,12 +126,21 @@ def verify():
             raise RuntimeError(f"演示库共 {total} 行，目标 90000–120000")
 
 
+def sync_catalog_images():
+    for script in ("backfill_work_covers.py", "backfill_cn_spot_photos.py", "backfill_cn_frames.py", "backfill_jp_photos.py"):
+        run_script(script)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-crawl", action="store_true", help="保留上次采集的作品，只执行样本及业务导入")
     parser.add_argument("--crawl-limit", type=int, default=80, help="要采集的作品上限")
     parser.add_argument("--verify-only", action="store_true", help="仅对现有数据库执行验收")
+    parser.add_argument("--images-only", action="store_true", help="只为已有作品、地标和机位补图，保留原有业务数据")
     args = parser.parse_args()
+    if args.images_only:
+        sync_catalog_images()
+        return
     if args.verify_only:
         verify()
         return
@@ -147,6 +156,7 @@ def main():
     run_script("04_prepare_featured_media.py")
     run_script("05_generate_mock_business_data.py")
     run_script("06_balance_cn_bookings.py")
+    sync_catalog_images()
     verify()
 
 

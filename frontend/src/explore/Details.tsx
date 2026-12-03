@@ -14,6 +14,7 @@ import {
 import { call, useData } from '../api/client';
 import { useSession } from '../session';
 import { Empty, Photo } from '../ui';
+import { locationPhotoLabel, photoCredit, isOverhead } from './spotImage';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { LocationMap } from './LocationMap';
 import { BookingForm, CheckinForm } from './Forms';
@@ -142,19 +143,31 @@ export function WorkDetail() {
           </div>
         </div>
         <div className="scene-grid">
-          {work.scenes.slice(0, count).map((s) => (
-            <Link
-              key={s.ws_id}
-              className="scene-item"
-              to={'/spots/' + s.spot_id + '?scene=' + s.ws_id}
-            >
-              <div>
-                <Photo src={s.anime_frame_url} alt={s.spot_name + '分镜'} />
-              </div>
-              <b>{placeName(s.spot_name)}</b>
-              <small>{sceneInfo(s) || '查看取景机位'}</small>
-            </Link>
-          ))}
+          {work.scenes.slice(0, count).map((s) => {
+            const image =
+              s.anime_frame_url || s.cover_img_url || work.cover_url;
+            const label = s.anime_frame_url
+              ? '作品分镜'
+              : s.cover_img_url
+                ? locationPhotoLabel(s.cover_img_url)
+                : '关联作品海报';
+            return (
+              <Link
+                key={s.ws_id}
+                className="scene-item"
+                to={'/spots/' + s.spot_id + '?scene=' + s.ws_id}
+              >
+                {image && (
+                  <div className="scene-picture">
+                    <Photo src={image} alt={s.spot_name + ' · ' + label} />
+                    {!s.anime_frame_url && <span>{label}</span>}
+                  </div>
+                )}
+                <b>{placeName(s.spot_name)}</b>
+                <small>{sceneInfo(s) || '查看取景机位'}</small>
+              </Link>
+            );
+          })}
         </div>
         {!work.scenes.length && <Empty>暂无关联取景分镜</Empty>}
         {work.scenes.length > count && (
@@ -199,13 +212,15 @@ export function SpotDetail() {
       Array.from(
         new Set(
           [
-            spot?.cover_img_url,
+            !isOverhead(spot?.cover_img_url) && spot?.cover_img_url,
             ...(spot?.checkins || []).map((c) => c.real_photo_url),
+            spot?.cover_img_url,
           ].filter((v): v is string => !!v),
         ),
       ),
     [spot],
   );
+  const credit = photoCredit(photo || photos[0]);
   const points = useMemo(() => (spot ? [spot] : []), [spot]);
   if (!spot)
     return (
@@ -264,6 +279,7 @@ export function SpotDetail() {
         frame={scene?.anime_frame_url}
         real={photo || photos[0]}
         name={spot.spot_name}
+        poster={scene?.work_cover_url || spot.work_cover_url}
       />
       <div className="compare-selects">
         {spot.scenes.length > 0 && (
@@ -291,7 +307,7 @@ export function SpotDetail() {
               {photos.map((url, i) => (
                 <option key={url} value={url}>
                   {url === spot.cover_img_url
-                    ? '地标实景'
+                    ? locationPhotoLabel(url)
                     : '过审实拍 ' + (i + 1)}
                 </option>
               ))}
@@ -299,6 +315,16 @@ export function SpotDetail() {
           </label>
         )}
       </div>
+      {credit && (
+        <a
+          className="image-credit"
+          href={credit.href}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {credit.label}
+        </a>
+      )}
       <div className="spot-layout">
         <section className="spot-guide">
           <h2>机位指南</h2>
@@ -352,10 +378,12 @@ export function SpotDetail() {
         <div className="scene-grid">
           {spot.checkins.slice(0, limit).map((c) => (
             <article className="checkin-card" key={c.checkin_id}>
-              <div>
-                <Photo src={c.real_photo_url} alt={spot.spot_name + '实拍'} />
-              </div>
-              <p>{c.comment || '实拍打卡'}</p>
+              {c.real_photo_url && (
+                <div>
+                  <Photo src={c.real_photo_url} alt={spot.spot_name + '实拍'} />
+                </div>
+              )}
+              <p>{c.comment || (c.real_photo_url ? '实拍打卡' : '到访打卡')}</p>
               <footer>
                 <span>{c.shoot_date}</span>
                 {allow ? (

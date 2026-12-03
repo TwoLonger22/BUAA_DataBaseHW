@@ -87,7 +87,8 @@ def load_sites(db):
                 region = regions[region][0]
             city = region if regions[region][1] == 3 else None
             photo = None
-            if image and image.startswith("/media/real_photos/") and "placeholder" not in image:
+            if (image and image.startswith("/media/real_photos/") and "placeholder" not in image
+                    and not Path(image).name.startswith(("cn-satellite-", "gsi-air-"))):
                 if (Path(ROOT) / image.lstrip("/")).is_file():
                     photo = image
             sites[spot] = (city, name, photo)
